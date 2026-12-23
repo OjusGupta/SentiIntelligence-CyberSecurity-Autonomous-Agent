@@ -1,115 +1,36 @@
 # SentinelX
 
-A defensive, supervisor-orchestrated multi-agent cybersecurity triage, investigation, threat intelligence, and risk assessment platform with a React + TypeScript security operations console.
+**Defensive, supervisor-orchestrated multi-agent cybersecurity platform for alert triage, investigation, IOC enrichment, risk scoring, and human-approved response planning.**
 
-## Problem Statement
+Built with FastAPI, LangGraph, Pydantic v2, React 18, TypeScript, Vite, Tailwind CSS, React Flow, Recharts, and Three.js.
 
-Security operations teams face high alert volumes, fragmented telemetry, and slow manual triage across disconnected tools. Analysts often lack transparent explanations separating observed facts from hypotheses when deciding whether an alert warrants escalation. SentinelX addresses this by routing each alert through a deterministic, auditable LangGraph workflow that normalizes evidence, scores risk explainably, and recommends human-approved defensive actions.
+[What It Does](#what-it-does) · [Walkthrough](#investigation-walkthrough-syn-auth-002) · [Risk Model](#risk-and-confidence-model) · [Agent Graph](#agent-operations) · [Quick Start](#quick-start) · [API](#api-reference) · [Security & Limits](#security-and-limitations) · [Roadmap](#roadmap)
 
-## What the Platform Currently Does
+---
 
-- **Alert Ingestion & Validation:** Accepts structured alerts via FastAPI (`POST /api/v1/alerts/analyze`) with Pydantic v2 validation and deterministic normalization.
-- **Supervisor-Driven Orchestration:** Routes alerts through a conditional LangGraph workflow with bounded retries, loop limits, and a full per-agent execution trace.
-- **Rule-Based Triage & Investigation:** Classifies alerts, preserves original vs triage-assessed severity, extracts facts vs hypotheses, and reports missing telemetry without an LLM.
-- **IOC Extraction & Passive Enrichment:** Extracts and validates IPv4, IPv6, domain, URL, MD5, SHA-1, and SHA-256 indicators; excludes private/reserved/test ranges from external lookups; supports optional passive VirusTotal API v3 `GET` reports (disabled by default).
-- **Evidence Correlation & Risk Assessment:** Deduplicates traceable evidence across agents and computes a deterministic risk score (`0–100`) and a separate confidence rating.
-- **Defensive Response Planning:** Generates evidence-grounded recommendations marked `not_executed` and emits read-only `pending` human approval records for consequential actions.
-- **Seven-Workspace Web Console (`frontend/`):** Command Center (with offline 3D dotted-land globe using Natural Earth Public Domain data), Incident Intake, Investigation, Threat Intel, AI Agent Ops (radial hexagonal graph + manual trace replay), Risk & Response, and Settings.
+## Overview
 
-## Implemented LangGraph Workflow
+Security teams triage high alert volumes across disconnected logs where observed facts and analyst hypotheses are often blurred. SentinelX routes each alert through a deterministic, auditable LangGraph workflow so every classification, evidence link, risk score, and recommended action is explainable and strictly defensive.
 
-```mermaid
-flowchart TD
-    START([START]) --> NORM[normalize_alert]
-    NORM --> SUP{supervisor}
-    SUP -->|triage| TRI[triage_agent]
-    SUP -->|investigation| INV[investigation_agent]
-    SUP -->|ioc_extraction| IOC[ioc_extraction]
-    SUP -->|threat_intelligence| TI[threat_intelligence_enrichment]
-    SUP -->|evidence_correlation| CORR[evidence_correlation]
-    SUP -->|risk_assessment| RISK[risk_assessment]
-    SUP -->|response_planning| RESP[response_planning]
-    SUP -->|finalize| FIN[finalize]
-    TRI --> SUP
-    INV --> SUP
-    IOC --> SUP
-    TI --> SUP
-    CORR --> SUP
-    RISK --> SUP
-    RESP --> SUP
-    FIN --> END([END])
-```
+> **Screenshots:** Automated browser capture is unavailable in this environment (`chrome_devtools` MCP not exposed). No mockup or placeholder images are included. See [Manual Screenshot Checklist](#manual-screenshot-checklist) to capture genuine `1440x900` views into `docs/images/`.
 
-- **`normalize_alert`:** Cleans whitespace, lowercases severity, snake-cases source, and deep-copies `raw_event` without mutating the input.
-- **`supervisor`:** Evaluates state, enforces dependency order, skips disabled/no-external-IOC enrichment, bounds retries, and prevents infinite loops.
-- **`triage_agent`:** Classifies alerts into 6 categories, assesses severity via explicit rules, and lists missing context.
-- **`investigation_agent`:** Matches 5 deterministic patterns, separates observed facts from hypotheses, or emits `insufficient_evidence`.
-- **`ioc_extraction`:** Recursively extracts, normalizes, deduplicates, and classifies 7 IOC types (`valid_external`, `valid_private_or_reserved`, `invalid`).
-- **`threat_intelligence_enrichment`:** Runs optional passive VirusTotal API v3 lookups via `ThreatIntelProvider` (skipped cleanly when disabled or no external IOCs exist).
-- **`evidence_correlation`:** Deduplicates observations across completed stages and flags supporting, conflicting, neutral, and unavailable items.
-- **`risk_assessment`:** Computes the deterministic `0–100` risk score (`v1.0.0`) and separate evidence confidence rating.
-- **`response_planning`:** Produces prioritized recommendations (`not_executed`) and `pending` approval records for disruptive actions.
-- **`finalize`:** Records final `workflow_status` (`completed`, `completed_with_errors`, or `failed`) and preserves all prior successful outputs.
+---
 
-## Key Design Decisions
+## What It Does
 
-- **Deterministic risk scoring:** `score = clamp(0, 100, base_severity + finding_points [cap +30] + threat_intel_points [cap +25] - mitigating_points)`. Thresholds: `critical` 80–100, `high` 60–79, `medium` 30–59, `low` 0–29.
-- **Independent confidence:** Confidence measures evidence independence and consistency (`clamp(0.10, 1.00, 0.25 [base] + 0.15 [triage] + 0.20 [actionable finding] or -0.10 [insufficient] + 0.15 [valid IOCs] + 0.20 [successful TI report] - 0.15 [conflict])`), never conflated with risk severity.
-- **Facts vs hypotheses:** Every investigation finding explicitly distinguishes directly observed telemetry from unconfirmed hypotheses.
-- **Human approval & no autonomous execution:** Consequential actions (credential resets, egress restrictions, host isolation, indicator blocking) require explicit human approval. Every recommendation stays `execution_status: "not_executed"`.
+- **Alert Intake & Normalization:** Validates incoming JSON alerts (`AlertRequest`), cleans whitespace, normalizes severity and source names, and preserves `raw_event` unmutated.
+- **Supervisor Orchestration:** Routes each alert conditionally through LangGraph with dependency enforcement, bounded retries, loop limits, and per-node timing traces.
+- **Triage & Investigation:** Classifies alerts into 6 categories, preserves original vs triage-assessed severity, matches 5 deterministic patterns, and separates observed facts from unconfirmed hypotheses.
+- **IOC Extraction & Passive Enrichment:** Extracts and validates IPv4, IPv6, domain, URL, MD5, SHA-1, and SHA-256 indicators; never sends private, loopback, reserved, or test ranges externally; supports optional passive VirusTotal API v3 `GET` lookups (disabled by default).
+- **Evidence Correlation & Risk Scoring:** Deduplicates traceable evidence items and computes a deterministic `0-100` risk score alongside an independent confidence rating.
+- **Defensive Response Planning:** Emits prioritized recommendations strictly marked `not_executed` and creates read-only `pending` human approval records for consequential actions.
+- **Seven-Workspace Web Console:** Command Center (3D dotted-land globe bundled from Natural Earth Public Domain data), Incident Intake, Investigation, Threat Intel (orbital IOC map), AI Agent Ops (radial hexagonal supervisor graph with manual trace replay), Risk & Response (tick-marked gauge + factor waterfall), and Settings.
 
-## Screenshots
+---
 
-Automated browser screenshot capture is not available in this session (`chrome_devtools` MCP unavailable), so no screenshots are committed yet under `docs/images/`. Capture genuine `1440×900` screenshots locally from `http://127.0.0.1:5173` for:
-- **Command Center** (`/`)
-- **AI Agent Operations** (`/agents`)
-- **Investigation** (`/investigation`)
-- **Risk & Response** (`/risk`)
+## Investigation Walkthrough (`SYN-AUTH-002`)
 
-## Setup & Running Locally
-
-### Windows PowerShell *(Tested)*
-
-**Backend:**
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-**Frontend:**
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-### macOS / Linux *(Untested in this Windows environment)*
-
-**Backend:**
-```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-**Frontend:**
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-- Frontend console: `http://127.0.0.1:5173` (override backend URL via `VITE_API_BASE_URL` in `frontend/.env.local` or in **Settings**)
-- Health check: `http://127.0.0.1:8000/health`
-- Swagger UI: `http://127.0.0.1:8000/docs`
-
-## Synthetic Alert Walkthrough (`SYN-AUTH-002`)
-
-Input fixture: [successful_login_after_failures.json](data/test_alerts/successful_login_after_failures.json)
+### 1. Input alert (`data/test_alerts/successful_login_after_failures.json`)
 
 ```json
 {
@@ -134,7 +55,15 @@ Input fixture: [successful_login_after_failures.json](data/test_alerts/successfu
 }
 ```
 
-Actual excerpt from `POST /api/v1/alerts/analyze` (`HTTP 200`, enrichment disabled by default):
+### 2. API request
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/alerts/analyze \
+  -H "Content-Type: application/json" \
+  -d @data/test_alerts/successful_login_after_failures.json
+```
+
+### 3. Shortened actual API response (`HTTP 200`, enrichment disabled)
 
 ```json
 {
@@ -165,6 +94,7 @@ Actual excerpt from `POST /api/v1/alerts/analyze` (`HTTP 200`, enrichment disabl
     "classification": "high",
     "confidence": 0.75,
     "confidence_level": "high",
+    "confidence_explanation": "Confidence 'high' (0.75): base confidence (+0.25); triage classification present (+0.15); structured investigation finding present (+0.20); validated IOC telemetry present (+0.15); no external threat intelligence report available (+0.00).",
     "contributing_factors": [
       { "factor": "base_severity", "points": 40 },
       { "factor": "repeated_authentication_failures", "points": 12 },
@@ -182,62 +112,217 @@ Actual excerpt from `POST /api/v1/alerts/analyze` (`HTTP 200`, enrichment disabl
 }
 ```
 
-## API Endpoints, Tests & Project Structure
+### 4. What happened
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/health` | Returns `{ status, service, version }` |
-| `POST` | `/api/v1/alerts/analyze` | Runs the complete supervisor-driven LangGraph workflow and returns `AnalysisResponse` |
+1. Triage escalated severity from `medium` (original) to `high` because `successful_login_after_failures` was explicitly `true`.
+2. Investigation matched two factual patterns without inventing extra login events.
+3. IOC extraction flagged both RFC 5737 test IPs as `valid_private_or_reserved`, so they were skipped from external lookup.
+4. Risk assessment summed `40 + 12 + 18 = 70` (`high`, with finding points capped at `+30`).
+5. Response planning emitted 3 recommendations (`not_executed`) and 1 `pending` approval record (`APR-001`) for credential reset/session review.
 
-Run automated checks:
-```powershell
-# Backend (57 tests, no API key required)
-cd backend; .\.venv\Scripts\python.exe -m pytest -q
+---
 
-# Frontend typecheck & production build
-cd frontend; npx tsc --noEmit; npm run build
+## Risk and Confidence Model
+
+| Field (`SYN-AUTH-002`) | Value | Meaning |
+|------------------------|-------|---------|
+| Original alert severity | `medium` | Reported by the input source (`AlertRequest.severity`) |
+| Triage-assessed severity | `high` | Escalated by deterministic triage rule |
+| Calculated risk score | `70 / 100` (`high`) | `base_severity (40)` + capped finding points (`12 + 18 = 30`) |
+| Evidence confidence | `0.75` (`high`) | Measures evidence independence and consistency, not attack probability |
+
+- **Risk formula (`v1.0.0`):** `clamp(0, 100, base_severity + finding_points [cap +30] + threat_intel_points [cap +25] - mitigating_points)`.
+- **Risk thresholds:** `critical` 80–100 · `high` 60–79 · `medium` 30–59 · `low` 0–29.
+- **Confidence formula:** `clamp(0.10, 1.00, 0.25 [base] + 0.15 [triage] + (0.20 [actionable finding] or -0.10 [insufficient]) + 0.15 [valid IOCs] + 0.20 [successful TI report] - 0.15 [conflict])`.
+  - Levels: `high` (`>= 0.75`) · `medium` (`>= 0.45`) · `low` (`< 0.45`).
+
+---
+
+## Agent Operations
+
+```mermaid
+flowchart TD
+    START([START]) --> NORM[normalize_alert]
+    NORM --> SUP{supervisor}
+    SUP -->|triage| TRI[triage_agent]
+    SUP -->|investigation| INV[investigation_agent]
+    SUP -->|ioc_extraction| IOC[ioc_extraction]
+    SUP -->|threat_intelligence| TI[threat_intelligence_enrichment]
+    SUP -->|evidence_correlation| CORR[evidence_correlation]
+    SUP -->|risk_assessment| RISK[risk_assessment]
+    SUP -->|response_planning| RESP[response_planning]
+    SUP -->|finalize| FIN[finalize]
+    TRI --> SUP
+    INV --> SUP
+    IOC --> SUP
+    TI --> SUP
+    CORR --> SUP
+    RISK --> SUP
+    RESP --> SUP
+    FIN --> END([END])
 ```
+
+| Node | Responsibility |
+|------|----------------|
+| `normalize_alert` | Cleans whitespace, lowercases severity, snake-cases source, deep-copies `raw_event` |
+| `supervisor` | Deterministic router enforcing order, skipping disabled TI, bounding retries and steps |
+| `triage_agent` | Classifies alert category, assesses severity, lists missing telemetry |
+| `investigation_agent` | Evaluates 5 deterministic patterns and separates facts from hypotheses |
+| `ioc_extraction` | Extracts, normalizes, deduplicates, and classifies 7 IOC types |
+| `threat_intelligence_enrichment` | Optional passive VirusTotal API v3 `GET` lookup (disabled by default) |
+| `evidence_correlation` | Deduplicates single-alert observations with source traceability |
+| `risk_assessment` | Computes `0-100` risk score (`v1.0.0`) and separate confidence rating |
+| `response_planning` | Emits `not_executed` recommendations and `pending` approval records |
+| `finalize` | Sets `workflow_status` (`completed`, `completed_with_errors`, `failed`) |
+
+---
+
+## Quick Start
+
+**Prerequisites:** Python `3.11+` (tested on `3.12.10`), Node.js LTS (tested on `v26.15.1` / npm `11.21.3`). Run backend and frontend in **two separate terminals**.
+
+### Windows PowerShell *(Tested)*
+
+```powershell
+# Clone
+git clone https://github.com/OjusGupta/SentiIntelligence-CyberSecurity-Autonomous-Agent.git
+cd SentiIntelligence-CyberSecurity-Autonomous-Agent
+
+# Terminal 1 — Backend
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Terminal 2 — Frontend
+cd frontend
+npm install
+npm run dev
+```
+
+### macOS / Linux *(Untested in this Windows environment)*
+
+```bash
+# Terminal 1 — Backend
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Terminal 2 — Frontend
+cd frontend
+npm install
+npm run dev
+```
+
+| Service | Local URL |
+|---------|-----------|
+| Frontend Console | `http://127.0.0.1:5173` |
+| Backend Health Check | `http://127.0.0.1:8000/health` |
+| Swagger / OpenAPI Docs | `http://127.0.0.1:8000/docs` |
+
+### Environment Variables
+
+No API key is required to run or test SentinelX. Optional templates live in `.env.example`, `backend/.env.example`, and `frontend/.env.example`:
+
+- **Backend:** `THREAT_INTEL_ENABLED=false`, `THREAT_INTEL_PROVIDER=virustotal`, `VIRUSTOTAL_API_KEY=` (`SecretStr`, never logged or returned), `THREAT_INTEL_TIMEOUT_SECONDS=10`, `THREAT_INTEL_MAX_INDICATORS_PER_ALERT=10`.
+- **Frontend:** `VITE_API_BASE_URL=http://127.0.0.1:8000` (copy to `frontend/.env.local` to override, or update in **Settings**).
+
+---
+
+## API Reference
+
+| Method | Endpoint | Purpose | Auth |
+|--------|----------|---------|------|
+| `GET` | `/health` | Returns `{ status, service, version }` | None |
+| `POST` | `/api/v1/alerts/analyze` | Validates `AlertRequest`, runs the LangGraph workflow, returns `AnalysisResponse` | None |
+
+---
+
+## Project Structure
 
 ```text
 ├── backend/
 │   ├── app/
-│   │   ├── agents/          # supervisor, triage, investigation, response_planner
-│   │   ├── api/routes/      # health.py, alerts.py
-│   │   ├── graph/           # state.py, edges.py, nodes.py, workflow.py
-│   │   ├── schemas/         # alert.py, incident.py
-│   │   ├── services/        # ioc_extractor, evidence_correlator, risk_assessment, threat_intel/
-│   │   ├── config.py, main.py
-│   └── tests/               # 8 pytest modules (57 passing tests)
-├── data/test_alerts/        # 5 synthetic JSON alert fixtures
-├── docs/                    # Architecture, workflow, TI, orchestration, risk, development plan
-└── frontend/                # React 18 + TS + Vite 7-workspace console
+│   │   ├── agents/       # supervisor_agent, triage_agent, investigation_agent, response_planner
+│   │   ├── api/routes/   # health.py, alerts.py
+│   │   ├── graph/        # state.py, edges.py, nodes.py, workflow.py
+│   │   ├── schemas/      # alert.py, incident.py
+│   │   ├── services/     # ioc_extractor, evidence_correlator, risk_assessment, threat_intel/
+│   │   ├── config.py
+│   │   └── main.py
+│   └── tests/            # 8 pytest modules
+├── data/test_alerts/     # 5 synthetic JSON alert fixtures
+├── docs/                 # ARCHITECTURE, AGENT_WORKFLOW, ORCHESTRATION, THREAT_INTELLIGENCE, RISK_ASSESSMENT, DEVELOPMENT_PLAN
+└── frontend/
+    └── src/
+        ├── app/          # App.tsx (lazy routes), AnalysisContext.tsx (session runs)
+        ├── components/   # layout, dashboard, agents, intelligence, risk, ui
+        ├── pages/        # 7 workspace pages
+        ├── services/api/ # client.ts, health.ts, alerts.ts
+        ├── styles/       # globals.css (#05080F tokens, grain, focus rings)
+        └── types/        # sentinelx.ts
 ```
 
-## Current Limitations
+---
 
-- **Session-only frontend history:** Analyses live in browser memory and reset on refresh.
-- **No database persistence:** No PostgreSQL storage or historical analytics yet.
-- **No autonomous execution:** All recommendations are strictly `not_executed`.
-- **Read-only approvals:** Approval records are emitted as `pending` with no mutation endpoints.
-- **Passive threat intelligence:** VirusTotal API v3 integration is `GET`-only and disabled by default (`THREAT_INTEL_ENABLED=false`).
-- **Deterministic agents only:** Single-alert scope; no LLM reasoning or cross-alert correlation yet.
+## Testing and Verification
 
-## Roadmap (Not Yet Implemented)
+```powershell
+# Backend test suite (no API key required)
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
 
-- PostgreSQL persistence for alerts, incidents, IOC caches, and audit trails.
+# Frontend typecheck and production build
+cd frontend
+npx tsc --noEmit
+npm run build
+```
+
+Latest verified results: **57 backend tests passed**, **`tsc --noEmit` 0 errors**, **`vite build` succeeded** (2508 modules transformed).
+
+---
+
+## Security and Limitations
+
+| Area | Current Behavior |
+|------|------------------|
+| Response execution | None — every recommendation has `execution_status: "not_executed"` |
+| Human approvals | Generated in `pending` state; read-only (no mutation endpoints yet) |
+| Frontend history | Session-only browser memory; clears on page refresh |
+| Persistence | No database persistence yet (PostgreSQL deferred) |
+| Threat intelligence | Passive VirusTotal v3 `GET` only; disabled by default; private/test IPs never queried |
+| Agent reasoning | Deterministic rule-based logic; no live LLM calls or cross-alert correlation |
+| Test data | All 5 fixtures in `data/test_alerts/` are synthetic (RFC 5737 / RFC 1918 IPs) |
+| Secrets | Environment variables only (`.env` gitignored); never logged or returned in responses |
+
+---
+
+## Roadmap
+
+Not yet implemented:
+
+- PostgreSQL persistence for alerts, incidents, IOC caches, and audit logs.
 - Approval state transition endpoints (`approved`, `rejected`, `expired`).
-- Cross-alert event correlation and timeline reconstruction.
+- Cross-alert event correlation and multi-event incident timelines.
 - Optional LLM-backed reasoning and supervisor planning with deterministic fallback.
-- Additional threat intelligence providers (e.g., AbuseIPDB).
-- Structured confidence breakdown array returned by the API.
-- Authentication/RBAC, Docker containerization, and end-to-end browser tests.
+- Additional passive threat intelligence providers (e.g., AbuseIPDB).
+- Structured confidence breakdown array in the API response.
+- Authentication/RBAC, Docker containerization, and automated browser E2E tests.
+
+---
+
+## Manual Screenshot Checklist
+
+To add genuine `1440x900` screenshots into `docs/images/`:
+1. Run backend on `:8000` and frontend on `:5173`.
+2. Open Chrome DevTools (`F12`) → Device Toolbar (`Ctrl+Shift+M`) → Responsive `1440 x 900`.
+3. In **Incident intake**, load **Success After Failures (`SYN-AUTH-002`)** and click **Run analysis workflow**.
+4. Capture full-page screenshots for `/`, `/alerts`, `/investigation`, `/intelligence`, `/agents`, and `/risk`.
+
+---
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Agent Workflow](docs/AGENT_WORKFLOW.md)
-- [Threat Intelligence & IOC Enrichment](docs/THREAT_INTELLIGENCE.md)
-- [Multi-Agent Supervisor & Orchestration](docs/ORCHESTRATION.md)
-- [Risk Assessment & Response Planning](docs/RISK_ASSESSMENT.md)
-- [Development Plan](docs/DEVELOPMENT_PLAN.md)
-- [AI Agent Guidelines](AGENTS.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Agent Workflow](docs/AGENT_WORKFLOW.md) · [Orchestration](docs/ORCHESTRATION.md) · [Threat Intelligence](docs/THREAT_INTELLIGENCE.md) · [Risk Assessment](docs/RISK_ASSESSMENT.md) · [Development Plan](docs/DEVELOPMENT_PLAN.md) · [AGENTS.md](AGENTS.md)
