@@ -11,20 +11,14 @@ import {
 import type { RiskAssessment, RiskClassification } from "@/types/sentinelx";
 import { formatLabel } from "@/utils/format";
 
-/**
- * Approved Stage 5 illuminated risk palette:
- * - Low: cyan (#00E5FF)
- * - Medium: amber (#FFB547)
- * - High: orange (#FF8C3A)
- * - Critical: red (#FF4567)
- */
-const CLASSIFICATION_STROKE: Record<RiskClassification, { main: string; glow: string }> = {
-  low: { main: "#00e5ff", glow: "rgba(0,229,255,0.48)" },
-  medium: { main: "#ffb547", glow: "rgba(255,181,71,0.48)" },
-  high: { main: "#ff8c3a", glow: "rgba(255,140,58,0.5)" },
-  critical: { main: "#ff4567", glow: "rgba(255,69,103,0.56)" },
+const CLASSIFICATION_COLOR: Record<RiskClassification, string> = {
+  low: "#2BD999",
+  medium: "#F5B14C",
+  high: "#F58A42",
+  critical: "#FF5470",
 };
 
+/** Precision circular gauge with 20 tick marks and calm semantic illumination. */
 export function RiskScoreGauge({
   score,
   classification,
@@ -36,132 +30,138 @@ export function RiskScoreGauge({
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, score));
   const dashOffset = circumference - (clamped / 100) * circumference;
-  const palette = CLASSIFICATION_STROKE[classification];
+  const color = CLASSIFICATION_COLOR[classification];
+
+  const ticks = Array.from({ length: 20 }, (_, i) => {
+    const angle = (i / 20) * Math.PI * 2 - Math.PI / 2;
+    const isMajor = i % 5 === 0;
+    const r1 = isMajor ? 74 : 76;
+    const r2 = 82;
+    return {
+      x1: 90 + Math.cos(angle) * r1,
+      y1: 90 + Math.sin(angle) * r1,
+      x2: 90 + Math.cos(angle) * r2,
+      y2: 90 + Math.sin(angle) * r2,
+      isMajor,
+    };
+  });
 
   return (
-    <div
-      className="relative flex h-52 w-52 shrink-0 items-center justify-center"
-      style={{ filter: `drop-shadow(0 0 28px ${palette.glow})` }}
-    >
-      <svg className="h-52 w-52 -rotate-90" viewBox="0 0 176 176" aria-hidden="true">
-        <defs>
-          <radialGradient id={`sx-risk-bg-${classification}`} cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor={palette.main} stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#03050b" stopOpacity="0.0" />
-          </radialGradient>
-        </defs>
-
-        {/* Ambient radial core */}
-        <circle cx="88" cy="88" r="76" fill={`url(#sx-risk-bg-${classification})`} />
-
-        {/* Outer technical tick ring */}
+    <div className="relative flex h-48 w-48 shrink-0 items-center justify-center">
+      <svg className="h-48 w-48" viewBox="0 0 180 180" aria-hidden="true">
+        {ticks.map((t, idx) => (
+          <line
+            key={idx}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={t.isMajor ? "rgba(230,237,247,0.35)" : "rgba(230,237,247,0.14)"}
+            strokeWidth={t.isMajor ? 1.5 : 1}
+          />
+        ))}
         <circle
-          cx="88"
-          cy="88"
-          r="78"
-          fill="none"
-          stroke="rgba(139,233,255,0.2)"
-          strokeWidth="1"
-          strokeDasharray="3 6"
-        />
-        {/* Inner subtle track */}
-        <circle
-          cx="88"
-          cy="88"
+          cx="90"
+          cy="90"
           r={radius}
           fill="none"
-          stroke="rgba(139,233,255,0.14)"
-          strokeWidth="13"
+          stroke="rgba(230,237,247,0.1)"
+          strokeWidth="11"
         />
-        {/* Illuminated progress arc */}
         <circle
-          cx="88"
-          cy="88"
+          cx="90"
+          cy="90"
           r={radius}
           fill="none"
-          stroke={palette.main}
-          strokeWidth="13"
+          stroke={color}
+          strokeWidth="11"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          style={{ transition: "stroke-dashoffset 0.7s ease" }}
+          transform="rotate(-90 90 90)"
+          style={{
+            transition: "stroke-dashoffset 0.55s ease",
+            filter: classification === "critical" ? `drop-shadow(0 0 12px ${color})` : undefined,
+          }}
         />
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span
-          className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em]"
-          style={{ color: palette.main }}
-        >
+        <span className="text-xs font-medium capitalize" style={{ color }}>
           {classification}
         </span>
-        <span className="font-display text-5xl font-bold tracking-tight text-ink">{clamped}</span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-dim">
-          / 100
-        </span>
+        <span className="text-4xl font-semibold tracking-tight text-ink">{clamped}</span>
+        <span className="font-mono text-xs text-ink-dim">/ 100</span>
       </div>
     </div>
   );
 }
 
+/** Waterfall chart stepping from base score through each signed factor to the clamped final score. */
 export function RiskFactorChart({ risk }: { risk: RiskAssessment }) {
-  const data = [...risk.contributing_factors, ...risk.mitigating_factors].map((factor) => ({
-    name: formatLabel(factor.factor),
-    points: factor.points,
-    reason: factor.reason,
-  }));
-
-  if (data.length === 0) {
-    return (
-      <p className="text-xs text-ink-muted">No scoring factors were recorded for this assessment.</p>
-    );
+  const allFactors = [...risk.contributing_factors, ...risk.mitigating_factors];
+  if (allFactors.length === 0) {
+    return <p className="text-xs text-ink-muted">No scoring factors recorded.</p>;
   }
+
+  let running = 0;
+  const steps = allFactors.map((factor) => {
+    const start = running;
+    const end = running + factor.points;
+    running = end;
+    return {
+      name: formatLabel(factor.factor),
+      base: Math.min(start, end),
+      delta: Math.abs(factor.points),
+      signed: factor.points,
+      fill: factor.points >= 0 ? "#F58A42" : "#2BD999",
+    };
+  });
+
+  steps.push({
+    name: "Final (clamped)",
+    base: 0,
+    delta: risk.score,
+    signed: risk.score,
+    fill: CLASSIFICATION_COLOR[risk.classification],
+  });
 
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          layout="vertical"
-          margin={{ top: 6, right: 18, left: 6, bottom: 6 }}
-        >
+        <BarChart data={steps} margin={{ top: 8, right: 12, left: -18, bottom: 8 }}>
           <XAxis
-            type="number"
-            stroke="#5c749c"
+            dataKey="name"
+            stroke="#8796AD"
             fontSize={11}
             tickLine={false}
-            axisLine={{ stroke: "rgba(139,233,255,0.16)" }}
+            axisLine={{ stroke: "rgba(230,237,247,0.12)" }}
           />
           <YAxis
-            type="category"
-            dataKey="name"
-            width={145}
-            stroke="#8ea6cb"
+            stroke="#8796AD"
             fontSize={11}
             tickLine={false}
             axisLine={false}
           />
-          <ReferenceLine x={0} stroke="rgba(139,233,255,0.28)" />
+          <ReferenceLine y={0} stroke="rgba(230,237,247,0.28)" />
           <Tooltip
-            cursor={{ fill: "rgba(0,229,255,0.06)" }}
+            cursor={{ fill: "rgba(79,216,245,0.06)" }}
             contentStyle={{
-              backgroundColor: "#070d1b",
-              border: "1px solid rgba(139,233,255,0.24)",
-              borderRadius: "10px",
-              color: "#eaf3ff",
+              backgroundColor: "#111A29",
+              border: "1px solid rgba(230,237,247,0.14)",
+              borderRadius: "8px",
+              color: "#E6EDF7",
               fontSize: "12px",
             }}
-            formatter={(value) => {
-              const num = Number(value);
-              return [num >= 0 ? `+${num} pts` : `${num} pts`, "Contribution"];
+            formatter={(_val, _name, item) => {
+              const signed = (item?.payload as { signed: number })?.signed ?? 0;
+              return [signed >= 0 ? `+${signed} pts` : `${signed} pts`, "Waterfall"];
             }}
           />
-          <Bar dataKey="points" radius={[0, 5, 5, 0]}>
-            {data.map((entry) => (
-              <Cell
-                key={`${entry.name}-${entry.points}`}
-                fill={entry.points >= 0 ? "#ff8c3a" : "#20e3a2"}
-              />
+          <Bar dataKey="base" stackId="wf" fill="transparent" isAnimationActive={false} />
+          <Bar dataKey="delta" stackId="wf" radius={[4, 4, 0, 0]}>
+            {steps.map((entry) => (
+              <Cell key={entry.name} fill={entry.fill} />
             ))}
           </Bar>
         </BarChart>

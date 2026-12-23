@@ -25,73 +25,68 @@ export interface WorkflowNodeData extends Record<string, unknown> {
   isSupervisor?: boolean;
   isTerminal?: boolean;
   selected?: boolean;
+  replaying?: boolean;
 }
 
+const HIDDEN_HANDLE = "!h-0 !w-0 !min-h-0 !min-w-0 !border-0 !bg-transparent !opacity-0";
+
 const STATUS_STYLE: Record<AgentExecutionStatus, string> = {
-  completed:
-    "border-[#00e5ff]/55 bg-[#071f2e]/90 shadow-[0_0_20px_rgba(0,229,255,0.16)]",
-  failed:
-    "border-[#ff4567]/70 bg-[#230e19]/90 shadow-[0_0_24px_rgba(255,69,103,0.24)]",
-  skipped: "border-slate-500/45 border-dashed bg-[#0b1528]/60 opacity-80",
-  running:
-    "border-[#2684ff]/70 bg-[#081c38]/90 shadow-[0_0_22px_rgba(38,132,255,0.24)]",
-  pending: "border-line bg-[#0b1528]/75",
+  completed: "border-[#4FD8F5]/45 bg-[#0B111C]",
+  failed: "border-[#FF5470]/65 bg-[#1B0F17] shadow-[0_0_18px_rgba(255,84,112,0.18)]",
+  skipped: "border-[#8796AD]/35 border-dashed bg-[#0B111C]/70 opacity-75",
+  running: "border-[#4FD8F5]/70 bg-[#111A29]",
+  pending: "border-line bg-[#0B111C]",
 };
 
 const STATUS_DOT: Record<AgentExecutionStatus, string> = {
-  completed: "bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]",
-  failed: "bg-[#ff4567] shadow-[0_0_8px_#ff4567]",
-  skipped: "bg-slate-400",
-  running: "bg-[#2684ff] shadow-[0_0_8px_#2684ff]",
-  pending: "bg-[#ffb547]",
+  completed: "bg-[#4FD8F5]",
+  failed: "bg-[#FF5470] shadow-[0_0_6px_#FF5470]",
+  skipped: "bg-[#8796AD]",
+  running: "bg-[#4FD8F5] shadow-[0_0_6px_#4FD8F5]",
+  pending: "bg-[#F5B14C]",
 };
 
 function SentinelNode({ data }: NodeProps<Node<WorkflowNodeData>>) {
   if (data.isTerminal) {
     return (
-      <div className="flex h-10 items-center justify-center rounded-full border border-[#00e5ff]/40 bg-[#070d1b]/95 px-5 font-mono text-[10px] font-semibold tracking-[0.2em] text-[#8be9ff] shadow-[0_0_16px_rgba(0,229,255,0.18)]">
-        <Handle type="target" position={Position.Left} className="!bg-[#00e5ff]/70" />
+      <div className="relative flex h-9 items-center justify-center rounded-full border border-line bg-raised px-5 font-mono text-xs font-medium text-ink">
+        <Handle type="target" position={Position.Left} className={HIDDEN_HANDLE} />
         <span>{data.label}</span>
-        <Handle type="source" position={Position.Right} className="!bg-[#00e5ff]/70" />
+        <Handle type="source" position={Position.Right} className={HIDDEN_HANDLE} />
       </div>
     );
   }
 
-  // Hexagonal central Supervisor Coordinator node
+  // Central hexagonal Supervisor node
   if (data.isSupervisor) {
     return (
       <div
         className={cn(
-          "relative flex h-[126px] w-[144px] flex-col items-center justify-center text-center transition-all",
-          data.selected && "scale-105"
+          "relative flex h-[126px] w-[146px] flex-col items-center justify-center text-center transition-transform",
+          data.selected && "scale-[1.03]"
         )}
         style={{
           clipPath: "polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%)",
           background: data.selected
-            ? "linear-gradient(145deg, rgba(155,92,255,0.92), rgba(0,229,255,0.85))"
-            : "linear-gradient(145deg, rgba(0,229,255,0.82), rgba(38,132,255,0.75), rgba(155,92,255,0.82))",
-          padding: "2px",
+            ? "linear-gradient(145deg, #8B7CF6, #4FD8F5)"
+            : "linear-gradient(145deg, rgba(79,216,245,0.75), rgba(139,124,246,0.7))",
+          padding: "1.5px",
           filter: data.selected
-            ? "drop-shadow(0 0 24px rgba(155,92,255,0.55))"
-            : "drop-shadow(0 0 22px rgba(0,229,255,0.38))",
+            ? "drop-shadow(0 0 20px rgba(139,124,246,0.45))"
+            : "drop-shadow(0 0 14px rgba(79,216,245,0.22))",
         }}
       >
         <div
-          className="flex h-full w-full flex-col items-center justify-center bg-[#061126] px-3"
+          className="flex h-full w-full flex-col items-center justify-center bg-[#0B111C] px-3"
           style={{ clipPath: "polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%)" }}
         >
-          <Handle type="target" position={Position.Left} id="left" className="!bg-[#00e5ff]" />
-          <Handle type="target" position={Position.Top} id="top" className="!bg-[#00e5ff]" />
-          <Handle type="source" position={Position.Top} id="src-top" className="!bg-[#00e5ff]" />
-          <Handle type="source" position={Position.Bottom} id="src-bottom" className="!bg-[#9b5cff]" />
-          <Handle type="source" position={Position.Right} id="right" className="!bg-[#00e5ff]" />
-          <Cpu className="h-5 w-5 text-[#00e5ff] drop-shadow-[0_0_8px_#00e5ff]" />
-          <span className="font-display mt-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#eaf3ff]">
-            Supervisor
-          </span>
-          <span className="mt-0.5 font-mono text-[9px] uppercase tracking-wider text-[#8be9ff]">
-            Coordinator
-          </span>
+          <Handle type="target" position={Position.Left} id="left" className={HIDDEN_HANDLE} />
+          <Handle type="source" position={Position.Top} id="src-top" className={HIDDEN_HANDLE} />
+          <Handle type="source" position={Position.Bottom} id="src-bottom" className={HIDDEN_HANDLE} />
+          <Handle type="source" position={Position.Right} id="right" className={HIDDEN_HANDLE} />
+          <Cpu className="h-5 w-5 text-accent" />
+          <span className="mt-1 text-xs font-semibold text-ink">Supervisor</span>
+          <span className="text-xs text-ink-muted">Coordinator</span>
         </div>
       </div>
     );
@@ -100,45 +95,41 @@ function SentinelNode({ data }: NodeProps<Node<WorkflowNodeData>>) {
   return (
     <div
       className={cn(
-        "min-w-[168px] rounded-2xl border px-3.5 py-2.5 text-left backdrop-blur-md transition-all",
+        "relative min-w-[168px] rounded-xl border px-3.5 py-2.5 text-left transition-all",
         data.selected
-          ? "border-[#9b5cff] bg-[#1a1134]/95 shadow-[0_0_26px_rgba(155,92,255,0.42)] ring-1 ring-[#9b5cff]/70"
+          ? "border-[#8B7CF6] bg-[#16132b] shadow-[0_0_20px_rgba(139,124,246,0.35)]"
           : STATUS_STYLE[data.status]
       )}
     >
-      <Handle type="target" position={Position.Top} id="top" className="!bg-[#00e5ff]/70" />
-      <Handle type="target" position={Position.Bottom} id="bottom" className="!bg-[#9b5cff]/70" />
-      <Handle type="target" position={Position.Left} id="left" className="!bg-[#00e5ff]/70" />
+      <Handle type="target" position={Position.Top} id="top" className={HIDDEN_HANDLE} />
+      <Handle type="target" position={Position.Bottom} id="bottom" className={HIDDEN_HANDLE} />
+      <Handle type="target" position={Position.Left} id="left" className={HIDDEN_HANDLE} />
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
             className={cn(
               "h-2 w-2 rounded-full",
-              data.selected ? "bg-[#9b5cff] shadow-[0_0_8px_#9b5cff]" : STATUS_DOT[data.status]
+              data.selected ? "bg-[#8B7CF6]" : STATUS_DOT[data.status]
             )}
           />
-          <span className="font-display text-[11px] font-semibold uppercase tracking-[0.07em] text-ink">
-            {data.label}
-          </span>
+          <span className="text-xs font-semibold text-ink">{data.label}</span>
         </div>
         {data.attempt > 1 ? (
-          <span className="rounded border border-[#ffb547]/45 bg-[#ffb547]/15 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#ffd084]">
+          <span className="rounded bg-[#F5B14C]/18 px-1.5 py-0.5 font-mono text-xs text-[#F8CE88]">
             ×{data.attempt}
           </span>
         ) : null}
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
-        <span className="uppercase tracking-wider">{data.status}</span>
+      <div className="mt-1 flex items-center justify-between gap-3 text-xs text-ink-muted">
+        <span className="capitalize">{data.status}</span>
         {data.durationMs !== null ? (
-          <span className="text-[#8be9ff]/85">{formatDuration(data.durationMs)}</span>
+          <span className="font-mono text-ink-dim">{formatDuration(data.durationMs)}</span>
         ) : null}
       </div>
 
-      <Handle type="source" position={Position.Right} id="right" className="!bg-[#00e5ff]/70" />
-      <Handle type="source" position={Position.Bottom} id="src-bottom" className="!bg-[#9b5cff]/70" />
-      <Handle type="source" position={Position.Top} id="src-top" className="!bg-[#00e5ff]/70" />
+      <Handle type="source" position={Position.Right} id="right" className={HIDDEN_HANDLE} />
     </div>
   );
 }
@@ -155,28 +146,26 @@ function latestRecordFor(
   return undefined;
 }
 
-function edgeColor(status: AgentExecutionStatus, isSelected: boolean): string {
-  if (isSelected) return "#9b5cff";
-  if (status === "completed") return "#00e5ff";
-  if (status === "failed") return "#ff4567";
-  if (status === "skipped") return "#64748b";
-  return "#2684ff";
+function edgeColor(status: AgentExecutionStatus, isSelected: boolean, isReplayActive: boolean): string {
+  if (isReplayActive) return "#4FD8F5";
+  if (isSelected) return "#8B7CF6";
+  if (status === "completed") return "rgba(79,216,245,0.6)";
+  if (status === "failed") return "#FF5470";
+  if (status === "skipped") return "rgba(135,150,173,0.45)";
+  return "rgba(135,150,173,0.4)";
 }
 
 interface AgentWorkflowGraphProps {
   analysis: AnalysisResponse;
   selectedAgent: string | null;
+  replayActiveAgent?: string | null;
   onSelectAgent: (agentKey: string) => void;
 }
 
-/**
- * Radial hexagonal multi-agent orchestration graph driven strictly by actual
- * execution_trace, supervisor_decisions, completed_agents, skipped_agents, and
- * failed_agents. Zero fabricated live activity.
- */
 export function AgentWorkflowGraph({
   analysis,
   selectedAgent,
+  replayActiveAgent = null,
   onSelectAgent,
 }: AgentWorkflowGraphProps) {
   const { nodes, edges } = useMemo(() => {
@@ -214,34 +203,29 @@ export function AgentWorkflowGraph({
           attempt: rec?.attempt ?? 1,
           isSupervisor: opts.isSupervisor,
           isTerminal: opts.isTerminal,
-          selected: selectedAgent === id,
+          selected: selectedAgent === id || replayActiveAgent === id,
         },
       };
     };
 
-    // Carefully spaced radial coordinates around Supervisor at (468, 178) — no crossing edges
     const builtNodes: Node<WorkflowNodeData>[] = [
-      // Entry axis (left)
-      makeNode("start", "START", -20, 222, { isTerminal: true }),
-      makeNode("normalize_alert", "Normalize Alert", 130, 206),
-
-      // Central Hexagonal Supervisor
-      makeNode("supervisor", "Supervisor", 468, 178, { isSupervisor: true }),
+      makeNode("start", "Start", -30, 224, { isTerminal: true }),
+      makeNode("normalize_alert", "Normalize alert", 120, 210),
+      makeNode("supervisor", "Supervisor", 468, 179, { isSupervisor: true }),
 
       // Upper specialist arc
-      makeNode("triage_agent", "Triage Agent", 150, 26),
-      makeNode("investigation_agent", "Investigation", 355, 10),
-      makeNode("ioc_extraction", "IOC Extraction", 560, 10),
-      makeNode("threat_intelligence_enrichment", "Threat Intel", 765, 26),
+      makeNode("triage_agent", "Triage agent", 145, 22),
+      makeNode("investigation_agent", "Investigation", 355, 8),
+      makeNode("ioc_extraction", "IOC extraction", 565, 8),
+      makeNode("threat_intelligence_enrichment", "Threat intel", 775, 22),
 
       // Lower downstream arc
-      makeNode("evidence_correlation", "Evidence Corr.", 235, 392),
-      makeNode("risk_assessment", "Risk Assessment", 455, 412),
-      makeNode("response_planning", "Response Plan", 675, 392),
+      makeNode("evidence_correlation", "Evidence corr.", 235, 396),
+      makeNode("risk_assessment", "Risk assessment", 455, 412),
+      makeNode("response_planning", "Response plan", 675, 396),
 
-      // Exit axis (right)
-      makeNode("finalize", "Finalization", 765, 206),
-      makeNode("end", "END", 990, 222, { isTerminal: true }),
+      makeNode("finalize", "Finalization", 770, 210),
+      makeNode("end", "End", 998, 224, { isTerminal: true }),
     ];
 
     const upperSpecialists = [
@@ -263,8 +247,9 @@ export function AgentWorkflowGraph({
         target: "normalize_alert",
         targetHandle: "left",
         type: "smoothstep",
-        style: { stroke: "#00e5ff", strokeWidth: 1.6 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#00e5ff" },
+        animated: replayActiveAgent === "normalize_alert",
+        style: { stroke: "rgba(79,216,245,0.65)", strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#4FD8F5" },
       },
       {
         id: "e-norm-sup",
@@ -273,14 +258,16 @@ export function AgentWorkflowGraph({
         target: "supervisor",
         targetHandle: "left",
         type: "smoothstep",
+        animated: replayActiveAgent === "normalize_alert",
         style: {
-          stroke: edgeColor(statusFor("normalize_alert"), selectedAgent === "normalize_alert"),
-          strokeWidth: 1.8,
+          stroke: edgeColor(
+            statusFor("normalize_alert"),
+            selectedAgent === "normalize_alert",
+            replayActiveAgent === "normalize_alert"
+          ),
+          strokeWidth: 1.6,
         },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: edgeColor(statusFor("normalize_alert"), selectedAgent === "normalize_alert"),
-        },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#4FD8F5" },
       },
       {
         id: "e-sup-fin",
@@ -289,14 +276,16 @@ export function AgentWorkflowGraph({
         target: "finalize",
         targetHandle: "left",
         type: "smoothstep",
+        animated: replayActiveAgent === "finalize",
         style: {
-          stroke: edgeColor(statusFor("finalize"), selectedAgent === "finalize"),
-          strokeWidth: 1.8,
+          stroke: edgeColor(
+            statusFor("finalize"),
+            selectedAgent === "finalize",
+            replayActiveAgent === "finalize"
+          ),
+          strokeWidth: 1.6,
         },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: edgeColor(statusFor("finalize"), selectedAgent === "finalize"),
-        },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#4FD8F5" },
       },
       {
         id: "e-fin-end",
@@ -304,12 +293,14 @@ export function AgentWorkflowGraph({
         sourceHandle: "right",
         target: "end",
         type: "smoothstep",
-        style: { stroke: "#00e5ff", strokeWidth: 1.6 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "#00e5ff" },
+        animated: replayActiveAgent === "finalize",
+        style: { stroke: "rgba(79,216,245,0.65)", strokeWidth: 1.5 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#4FD8F5" },
       },
       ...upperSpecialists.map((agentId) => {
         const st = statusFor(agentId);
-        const color = edgeColor(st, selectedAgent === agentId);
+        const isReplay = replayActiveAgent === agentId;
+        const color = edgeColor(st, selectedAgent === agentId, isReplay);
         return {
           id: `e-sup-${agentId}`,
           source: "supervisor",
@@ -317,9 +308,10 @@ export function AgentWorkflowGraph({
           target: agentId,
           targetHandle: "bottom",
           type: "default",
+          animated: isReplay,
           style: {
             stroke: color,
-            strokeWidth: selectedAgent === agentId ? 2.2 : 1.45,
+            strokeWidth: isReplay || selectedAgent === agentId ? 2 : 1.3,
             strokeDasharray: st === "skipped" ? "5 5" : undefined,
           },
           markerEnd: { type: MarkerType.ArrowClosed, color },
@@ -327,7 +319,8 @@ export function AgentWorkflowGraph({
       }),
       ...lowerSpecialists.map((agentId) => {
         const st = statusFor(agentId);
-        const color = edgeColor(st, selectedAgent === agentId);
+        const isReplay = replayActiveAgent === agentId;
+        const color = edgeColor(st, selectedAgent === agentId, isReplay);
         return {
           id: `e-sup-${agentId}`,
           source: "supervisor",
@@ -335,9 +328,10 @@ export function AgentWorkflowGraph({
           target: agentId,
           targetHandle: "top",
           type: "default",
+          animated: isReplay,
           style: {
             stroke: color,
-            strokeWidth: selectedAgent === agentId ? 2.2 : 1.45,
+            strokeWidth: isReplay || selectedAgent === agentId ? 2 : 1.3,
             strokeDasharray: st === "skipped" ? "5 5" : undefined,
           },
           markerEnd: { type: MarkerType.ArrowClosed, color },
@@ -346,17 +340,17 @@ export function AgentWorkflowGraph({
     ];
 
     return { nodes: builtNodes, edges: builtEdges };
-  }, [analysis, selectedAgent]);
+  }, [analysis, selectedAgent, replayActiveAgent]);
 
   return (
     <div className="space-y-3">
-      <div className="h-[480px] w-full overflow-hidden rounded-2xl border border-line bg-[#03050b]/92 shadow-[inset_0_0_48px_rgba(0,229,255,0.06)]">
+      <div className="h-[460px] w-full overflow-hidden rounded-xl border border-line bg-canvas">
         <ReactFlow
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.12 }}
+          fitViewOptions={{ padding: 0.14 }}
           nodesDraggable={false}
           nodesConnectable={false}
           proOptions={{ hideAttribution: true }}
@@ -366,28 +360,30 @@ export function AgentWorkflowGraph({
             }
           }}
         >
-          <Background color="rgba(0,229,255,0.12)" gap={24} size={1} />
+          <Background color="rgba(230,237,247,0.06)" gap={24} size={1} />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
-      <div className="flex flex-wrap items-center gap-4 px-1 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+      <div className="flex flex-wrap items-center gap-4 px-1 text-xs text-ink-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" />
+          <span className="h-2 w-2 rounded-full bg-[#4FD8F5]" />
           Completed
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-slate-400" />
+          <span className="h-2 w-2 rounded-full bg-[#8796AD]" />
           Skipped
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#ff4567] shadow-[0_0_8px_#ff4567]" />
+          <span className="h-2 w-2 rounded-full bg-[#FF5470]" />
           Failed
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#9b5cff] shadow-[0_0_8px_#9b5cff]" />
+          <span className="h-2 w-2 rounded-full bg-[#8B7CF6]" />
           Selected
         </span>
-        <span className="ml-auto text-ink-dim">Radial layout • actual recorded execution only</span>
+        <span className="ml-auto text-ink-dim">
+          Animation plays only during manual replay
+        </span>
       </div>
     </div>
   );

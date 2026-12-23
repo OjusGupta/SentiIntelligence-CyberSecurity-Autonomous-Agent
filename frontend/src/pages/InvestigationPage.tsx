@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Search } from "lucide-react";
+import { AlertCircle, ArrowRight, Search } from "lucide-react";
 import { useAnalysis } from "@/app/AnalysisContext";
 import type { EvidenceCategory, EvidenceStance } from "@/types/sentinelx";
 import {
@@ -13,9 +13,9 @@ import {
 import { cn } from "@/utils/cn";
 
 const STANCE_STYLES: Record<EvidenceStance, string> = {
-  supporting: "border-[#ff8c3a]/45 bg-[#ff8c3a]/15 text-[#ffb47a]",
-  conflicting: "border-[#20e3a2]/45 bg-[#20e3a2]/15 text-[#6ff2c5]",
-  neutral: "border-slate-500/40 bg-slate-500/12 text-slate-300",
+  supporting: "border-[#F58A42]/40 bg-[#F58A42]/14 text-[#F8B07C]",
+  conflicting: "border-[#2BD999]/40 bg-[#2BD999]/12 text-[#73E5BA]",
+  neutral: "border-[#8796AD]/30 bg-[#8796AD]/10 text-[#A8B5C9]",
 };
 
 function splitFactAndHypothesis(reasoning: string): { fact: string; hypothesis: string | null } {
@@ -38,7 +38,7 @@ export function InvestigationPage() {
       <EmptyState
         icon={<Search className="h-5 w-5" />}
         title="No active investigation"
-        description="Analyze an alert in Incident Intake to inspect structured findings, observed facts, hypotheses, missing telemetry, and correlated evidence."
+        description="Analyze an alert in Incident intake to inspect findings, facts, hypotheses, missing telemetry, and the traceable evidence chain."
       />
     );
   }
@@ -50,21 +50,21 @@ export function InvestigationPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Investigation Summary</CardTitle>
+          <CardTitle>Investigation summary</CardTitle>
           <Badge className="font-mono text-accent">{activeAnalysis.alert_id}</Badge>
         </CardHeader>
-        <CardContent className="space-y-3.5">
+        <CardContent className="space-y-4">
           <p className="text-sm text-ink">{activeAnalysis.investigation.summary}</p>
           {activeAnalysis.investigation.missing_information.length > 0 ? (
-            <div className="rounded-xl border border-[#ffb547]/35 bg-[#ffb547]/10 p-3.5 text-xs text-[#ffe0a8]">
-              <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider">
-                <AlertCircle className="h-3.5 w-3.5 text-[#ffb547]" />
-                <span>Missing Information / Telemetry</span>
+            <div className="rounded-xl border border-[#F5B14C]/35 bg-[#F5B14C]/10 p-3.5 text-xs text-[#FBE0AF]">
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertCircle className="h-4 w-4 text-[#F5B14C]" />
+                <span>Missing telemetry</span>
               </div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-[#ffe0a8]/85">
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-[#FBE0AF]/90">
                 {activeAnalysis.investigation.missing_information.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
@@ -74,10 +74,41 @@ export function InvestigationPage() {
         </CardContent>
       </Card>
 
+      {/* Traceable Evidence Chain */}
       <Card>
         <CardHeader>
-          <CardTitle>Findings — Observed Fact vs Hypothesis Layers</CardTitle>
-          <Badge>{activeAnalysis.findings.length} finding(s)</Badge>
+          <CardTitle>Traceable evidence chain</CardTitle>
+          <Badge>{activeAnalysis.correlated_evidence.length} item(s)</Badge>
+        </CardHeader>
+        <CardContent>
+          {activeAnalysis.correlated_evidence.length === 0 ? (
+            <p className="text-xs text-ink-muted">No correlated evidence recorded.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {activeAnalysis.correlated_evidence.map((ev, idx) => (
+                <div key={ev.evidence_id} className="flex items-center gap-2">
+                  <div className="rounded-lg border border-line bg-canvas px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-medium text-accent">{ev.evidence_id}</span>
+                      <span className="text-ink-dim">·</span>
+                      <span className="font-mono text-ink-muted">{ev.source_agent}</span>
+                    </div>
+                    <div className="mt-0.5 capitalize text-ink-dim">{ev.evidence_category}</div>
+                  </div>
+                  {idx < activeAnalysis.correlated_evidence.length - 1 ? (
+                    <ArrowRight className="h-3.5 w-3.5 text-ink-dim" />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Findings — observed facts vs hypotheses</CardTitle>
+          <Badge>{activeAnalysis.findings.length}</Badge>
         </CardHeader>
         <CardContent className="space-y-4">
           {activeAnalysis.findings.map((finding) => {
@@ -85,28 +116,24 @@ export function InvestigationPage() {
             return (
               <div
                 key={`${finding.finding_type}-${finding.description}`}
-                className="rounded-2xl border border-line bg-[#03050b]/65 p-4"
+                className="rounded-xl border border-line bg-canvas p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-accent">
                     {finding.finding_type}
                   </span>
-                  <Badge className="border-accent/25 text-ice">
-                    Evidence support: {Math.round(finding.confidence * 100)}%
-                  </Badge>
+                  <Badge>Evidence support: {Math.round(finding.confidence * 100)}%</Badge>
                 </div>
                 <p className="mt-2 text-sm font-medium text-ink">{finding.description}</p>
 
                 <div className="mt-3.5 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-[#00e5ff]/30 bg-gradient-to-br from-[#00e5ff]/10 to-transparent p-3.5">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#00e5ff]">
-                      Observed Fact
-                    </div>
+                  <div className="rounded-lg border border-[#4FD8F5]/30 bg-[#4FD8F5]/8 p-3.5">
+                    <div className="text-xs font-semibold text-[#4FD8F5]">Observed fact</div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{fact}</p>
                   </div>
-                  <div className="rounded-xl border border-[#9b5cff]/35 bg-gradient-to-br from-[#9b5cff]/12 to-transparent p-3.5">
-                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c5a3ff]">
-                      Hypothesis (Unconfirmed)
+                  <div className="rounded-lg border border-[#8B7CF6]/35 bg-[#8B7CF6]/10 p-3.5">
+                    <div className="text-xs font-semibold text-[#C4B8FF]">
+                      Hypothesis (unconfirmed)
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                       {hypothesis ?? "No separate hypothesis recorded."}
@@ -121,8 +148,8 @@ export function InvestigationPage() {
 
       <Card>
         <CardHeader className="flex-wrap">
-          <div className="flex items-center gap-2">
-            <CardTitle>Correlated Evidence Matrix</CardTitle>
+          <div className="flex items-center gap-2.5">
+            <CardTitle>Correlated evidence table</CardTitle>
             <Badge>
               {filteredEvidence.length} / {activeAnalysis.correlated_evidence.length}
             </Badge>
@@ -131,7 +158,7 @@ export function InvestigationPage() {
             <select
               value={stanceFilter}
               onChange={(e) => setStanceFilter(e.target.value as "all" | EvidenceStance)}
-              className="rounded-lg border border-line bg-[#03050b]/80 px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+              className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
             >
               <option value="all">All stances</option>
               <option value="supporting">Supporting</option>
@@ -141,7 +168,7 @@ export function InvestigationPage() {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as "all" | EvidenceCategory)}
-              className="rounded-lg border border-line bg-[#03050b]/80 px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+              className="rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
             >
               <option value="all">All categories</option>
               <option value="fact">Fact</option>
@@ -154,24 +181,24 @@ export function InvestigationPage() {
         <CardContent className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-line-subtle font-mono text-[10px] uppercase tracking-wider text-ink-dim">
+              <tr className="border-b border-line-subtle text-ink-muted">
                 <th className="pb-2.5 pr-4 font-medium">ID</th>
                 <th className="pb-2.5 pr-4 font-medium">Category</th>
                 <th className="pb-2.5 pr-4 font-medium">Stance</th>
-                <th className="pb-2.5 pr-4 font-medium">Source Agent</th>
+                <th className="pb-2.5 pr-4 font-medium">Source agent</th>
                 <th className="pb-2.5 pr-4 font-medium">Reference</th>
                 <th className="pb-2.5 font-medium">Description</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line-subtle">
               {filteredEvidence.map((ev) => (
-                <tr key={ev.evidence_id} className="transition-colors hover:bg-accent/5">
+                <tr key={ev.evidence_id} className="hover:bg-raised/45">
                   <td className="py-3 pr-4 font-mono text-accent">{ev.evidence_id}</td>
                   <td className="py-3 pr-4 capitalize text-ink">{ev.evidence_category}</td>
                   <td className="py-3 pr-4">
                     <span
                       className={cn(
-                        "inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                        "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium capitalize",
                         STANCE_STYLES[ev.stance]
                       )}
                     >
@@ -179,9 +206,7 @@ export function InvestigationPage() {
                     </span>
                   </td>
                   <td className="py-3 pr-4 font-mono text-ink-muted">{ev.source_agent}</td>
-                  <td className="py-3 pr-4 font-mono text-[11px] text-ink-dim">
-                    {ev.source_reference}
-                  </td>
+                  <td className="py-3 pr-4 font-mono text-ink-dim">{ev.source_reference}</td>
                   <td className="py-3 text-ink">{ev.description}</td>
                 </tr>
               ))}

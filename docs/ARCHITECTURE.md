@@ -2,81 +2,54 @@
 
 ## Overview
 
-SentinelX is designed as a modular, defensive cybersecurity platform separating the API layer, data validation schemas, stateful multi-agent orchestration, defensive tooling, persistence, and analyst UI.
+SentinelX is a modular, defensive cybersecurity platform separating the HTTP API layer, Pydantic validation schemas, deterministic services, supervisor-orchestrated LangGraph workflow, and React analyst console.
 
-## High-Level Components
+## Current Architecture (Phases 1–6 Implemented)
 
 ```text
-[Analyst / SIEM / Log Sources]
+   [Frontend UI — React + TS]     frontend/ (Implemented, session-only)
               │
               ▼
-   [Frontend UI (React)]          (Later Phase)
-              │
+      [FastAPI Backend]           backend/app/
+  ┌─────────────────────────┐
+  │ API Routes              │  api/routes/ (health.py, alerts.py)
+  │ Pydantic Schemas        │  schemas/ (alert.py, incident.py)
+  │ CORS & Settings         │  main.py, config.py
+  └───────────┬─────────────┘
               ▼
-     [FastAPI Backend]
-  ┌───────────────────────┐
-  │ API Routes            │  backend/app/api/routes/
-  │ Pydantic Schemas      │  backend/app/schemas/
-  │ Application Services  │  backend/app/services/
-  └───────────┬───────────┘
-              ▼
-   [LangGraph Workflow]           backend/app/graph/
-  ┌───────────────────────┐
-  │ Shared Graph State    │  state.py
-  │ Agent & Utility Nodes │  nodes.py
-  │ Routing Edges         │  edges.py
-  │ Compiled Workflow     │  workflow.py
-  └───────────┬───────────┘
-              ▼
-  [Specialized Agents & Tools]    backend/app/agents/ & tools/
-              │
-              ▼
-  [PostgreSQL Database]           backend/app/database/ (Later Phase)
+  [LangGraph Supervisor Flow]     graph/ (state, edges, nodes, workflow)
+  ┌─────────────────────────┐
+  │ normalize_alert         │
+  │ supervisor (router)     │
+  │   ├── triage_agent      │  agents/triage_agent.py
+  │   ├── investigation     │  agents/investigation_agent.py
+  │   ├── ioc_extraction    │  services/ioc_extractor.py
+  │   ├── threat_intel      │  services/threat_intel/ (passive VT v3)
+  │   ├── evidence_corr.    │  services/evidence_correlator.py
+  │   ├── risk_assessment   │  services/risk_assessment.py
+  │   ├── response_planning │  agents/response_planner.py
+  │   └── finalize          │
+  └─────────────────────────┘
 ```
 
-## Layer Responsibilities
+## Implemented Layers
 
-### 1. API Layer (`backend/app/api/`)
-- Exposes HTTP endpoints for health checks (`health.py`) and alert/incident ingestion and retrieval (`alerts.py`).
-- Remains thin: delegates validation to Pydantic schemas and orchestration to services.
+- **API Layer (`backend/app/api/routes/`):** Exposes `GET /health` and `POST /api/v1/alerts/analyze` with explicit CORS origins (no wildcard credentials).
+- **Schema Layer (`backend/app/schemas/`):** Pydantic v2 models for alerts, normalized alerts, findings, triage, investigation, orchestration trace, risk, recommendations, and approvals.
+- **Services Layer (`backend/app/services/`):** Deterministic IOC extraction/validation, provider-independent passive threat intelligence (`VirusTotalProvider`, disabled by default), single-alert evidence correlation, and risk scoring (`v1.0.0`).
+- **Agents Layer (`backend/app/agents/`):** Deterministic Python modules (`supervisor_agent`, `triage_agent`, `investigation_agent`, `response_planner`). No LLM calls are implemented yet.
+- **Graph Layer (`backend/app/graph/`):** Shared typed `AnalysisState`, conditional routing edges, instrumented nodes with timing/error tracking, and compiled `StateGraph`.
+- **Frontend (`frontend/`):** Seven-workspace React 18 + TypeScript + Vite console using in-memory session state.
 
-### 2. Schema Layer (`backend/app/schemas/`)
-- Defines canonical Pydantic models for incoming security alerts (`alert.py`) and correlated incidents/recommendations (`incident.py`).
-- Enforces strict input validation and predictable output contracts across API, graph, and storage layers.
+## Reserved / Planned Layers (Not Yet Implemented)
 
-### 3. Services Layer (`backend/app/services/`)
-- Encapsulates business logic bridging API routes, workflow execution, and persistence.
-- Ensures routes do not directly manipulate LangGraph internals or database sessions.
-
-### 4. Graph Orchestration Layer (`backend/app/graph/`)
-- `state.py` — Typed shared state passed through the LangGraph workflow.
-- `nodes.py` — Discrete node functions invoking agents, enrichment, correlation, or formatting logic.
-- `edges.py` — Conditional and linear routing rules controlling investigation paths.
-- `workflow.py` — Assembles and compiles the LangGraph `StateGraph`.
-
-### 5. Agents Layer (`backend/app/agents/`)
-- Contains specialized defensive agents with clearly bounded responsibilities, prompts, and structured output schemas.
-
-### 6. Tools Layer (`backend/app/tools/`)
-- Provides safe, read-only/defensive utilities (e.g., indicator parsing, log lookup, threat intelligence enrichment).
-- All external input is treated as untrusted data.
-
-### 7. Database Layer (`backend/app/database/`)
-- Reserved for PostgreSQL models, migrations, and repository helpers in a later phase.
-
-### 8. Utilities (`backend/app/utils/`)
-- Shared helpers such as safe logging, timestamp normalization, and identifier extraction.
-
-### 9. Data Directory (`data/`)
-- `sample_logs/` — Synthetic or sanitized sample logs for development and evaluation.
-- `test_alerts/` — Fixture alert payloads for repeatable testing.
-
-### 10. Frontend (`frontend/`)
-- Reserved for the React analyst dashboard in a later phase.
+- **`backend/app/database/`:** Reserved for PostgreSQL persistence, migrations, and audit logs.
+- **`backend/app/tools/` & `backend/app/utils/`:** Reserved for future shared defensive tooling.
+- **LLM integrations, cross-alert correlation, approval mutations, authentication, and Docker:** Deferred to later phases.
 
 ## Security Principles
 
-- Defensive-only design with human-in-the-loop approval for response actions.
-- Zero trust for ingested alerts, logs, and external indicators (no code execution).
-- Environment-based secret management; API keys are never committed or logged.
-- Explainable outputs linking every risk score and recommendation to supporting evidence.
+- Defensive-only design with human approval required for consequential recommendations (`execution_status = "not_executed"`).
+- Zero trust for ingested alerts, logs, and external indicators (no code/shell execution).
+- Environment-based secret management (`SecretStr` for API keys; never committed or logged).
+- Explainable outputs linking risk scores and recommendations to correlated evidence references.

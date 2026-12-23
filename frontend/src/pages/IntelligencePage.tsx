@@ -23,7 +23,7 @@ export function IntelligencePage() {
       <EmptyState
         icon={<Radar className="h-5 w-5" />}
         title="No IOC intelligence loaded"
-        description="Submit an alert in Incident Intake to explore extracted IOCs on the orbital map and inspect passive threat intelligence enrichment results."
+        description="Submit an alert in Incident intake to explore extracted indicators and passive threat intelligence status."
       />
     );
   }
@@ -45,12 +45,11 @@ export function IntelligencePage() {
     : undefined;
 
   return (
-    <div className="space-y-5">
-      {/* Orbital IOC visualization + Detail inspector */}
-      <div className="grid gap-5 xl:grid-cols-12">
+    <div className="space-y-6">
+      <div className="grid gap-6 xl:grid-cols-12">
         <Card className="xl:col-span-8">
           <CardHeader>
-            <CardTitle>Orbital IOC Map</CardTitle>
+            <CardTitle>Orbital IOC map</CardTitle>
             <StatusPill status={ti.status} />
           </CardHeader>
           <CardContent>
@@ -65,72 +64,66 @@ export function IntelligencePage() {
 
         <Card className="xl:col-span-4">
           <CardHeader>
-            <CardTitle>Indicator Inspector</CardTitle>
+            <CardTitle>Indicator inspector</CardTitle>
             <Badge className="font-mono">{ti.provider}</Badge>
           </CardHeader>
-          <CardContent className="space-y-3 text-xs">
+          <CardContent className="space-y-4 text-xs">
             {!activeIoc ? (
               <p className="text-ink-muted">No indicators were extracted from this alert.</p>
             ) : (
               <>
-                <div className="rounded-xl border border-accent/25 bg-accent/8 p-3">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-dim">
-                    Normalized Value ({activeIoc.type})
-                  </div>
-                  <div className="mt-1 break-all font-mono text-sm font-semibold text-accent">
+                <div className="rounded-lg border border-line bg-raised p-3.5">
+                  <div className="text-xs text-ink-muted">Normalized value ({activeIoc.type})</div>
+                  <div className="mt-1 break-all font-mono text-sm font-medium text-accent">
                     {activeIoc.normalized_value}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-line-subtle bg-[#03050b]/60 p-2.5">
-                    <span className="font-mono text-[9px] uppercase text-ink-dim">Validation</span>
-                    <div className="mt-1 text-ink">
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-line-subtle bg-canvas p-3">
+                    <span className="text-xs text-ink-muted">Validation</span>
+                    <div className="mt-1 font-medium text-ink">
                       {activeIoc.validation_status.replace(/_/g, " ")}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-line-subtle bg-[#03050b]/60 p-2.5">
-                    <span className="font-mono text-[9px] uppercase text-ink-dim">Source Field</span>
-                    <div className="mt-1 break-all font-mono text-ink-muted">
+                  <div className="rounded-lg border border-line-subtle bg-canvas p-3">
+                    <span className="text-xs text-ink-muted">Source field</span>
+                    <div className="mt-1 break-all font-mono text-ink">
                       {activeIoc.source_field}
                     </div>
                   </div>
                 </div>
-                <div className="rounded-xl border border-line-subtle bg-[#03050b]/60 p-3 space-y-2">
+
+                <div className="space-y-2 rounded-lg border border-line-subtle bg-canvas p-3.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] uppercase text-ink-dim">
-                      Enrichment Status
-                    </span>
+                    <span className="text-xs text-ink-muted">Enrichment status</span>
                     <StatusPill status={activeEnrichment?.lookup_status ?? "skipped"} />
                   </div>
-                  {activeEnrichment ? (
-                    <p className="leading-relaxed text-ink-muted">
-                      {activeEnrichment.raw_summary ?? activeEnrichment.error ?? "—"}
-                    </p>
-                  ) : (
-                    <p className="text-ink-dim">
-                      No passive lookup result recorded for this indicator.
-                    </p>
-                  )}
+                  <p className="leading-relaxed text-ink-muted">
+                    {activeEnrichment?.raw_summary ??
+                      activeEnrichment?.error ??
+                      "No passive lookup result recorded for this indicator."}
+                  </p>
                 </div>
-                <p className="text-[11px] leading-relaxed text-ink-dim">{ti.note}</p>
+
+                <p className="text-xs leading-relaxed text-ink-dim">{ti.note}</p>
               </>
             )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Searchable IOC table */}
       <Card>
         <CardHeader className="flex-wrap">
-          <div className="flex items-center gap-2">
-            <CardTitle>Extracted Indicators of Compromise</CardTitle>
-            <Badge>{filteredIocs.length} IOC(s)</Badge>
+          <div className="flex items-center gap-2.5">
+            <CardTitle>Extracted indicators of compromise</CardTitle>
+            <Badge>{filteredIocs.length}</Badge>
           </div>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter IOCs…"
-            className="rounded-lg border border-line bg-[#03050b]/80 px-3 py-1.5 text-xs text-ink placeholder:text-ink-dim focus:border-accent focus:outline-none"
+            placeholder="Filter indicators…"
+            className="rounded-lg border border-line bg-canvas px-3 py-1.5 text-xs text-ink placeholder:text-ink-dim focus:border-accent focus:outline-none"
           />
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -139,22 +132,31 @@ export function IntelligencePage() {
           ) : (
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-line-subtle font-mono text-[10px] uppercase tracking-wider text-ink-dim">
-                  <th className="pb-2.5 pr-4 font-medium">Normalized Value</th>
+                <tr className="border-b border-line-subtle text-ink-muted">
+                  <th className="pb-2.5 pr-4 font-medium">Normalized value</th>
                   <th className="pb-2.5 pr-4 font-medium">Type</th>
                   <th className="pb-2.5 pr-4 font-medium">Validation</th>
-                  <th className="pb-2.5 pr-4 font-medium">Source Field</th>
+                  <th className="pb-2.5 pr-4 font-medium">Source field</th>
+                  <th className="pb-2.5 pr-4 font-medium">Detections (M/S/H)</th>
                   <th className="pb-2.5 font-medium">Lookup</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-subtle">
                 {filteredIocs.map((ioc) => {
                   const enrichment = ti.results.find((r) => r.indicator === ioc.normalized_value);
+                  const counts =
+                    enrichment && enrichment.lookup_status === "success"
+                      ? `${enrichment.malicious_detections ?? "—"} / ${enrichment.suspicious_detections ?? "—"} / ${enrichment.harmless_detections ?? "—"}`
+                      : "—";
                   return (
                     <tr
                       key={`${ioc.type}-${ioc.normalized_value}`}
                       onClick={() => setSelectedIoc(ioc)}
-                      className="cursor-pointer transition-colors hover:bg-accent/5"
+                      className={`cursor-pointer transition-colors ${
+                        activeIoc?.normalized_value === ioc.normalized_value
+                          ? "bg-raised/80"
+                          : "hover:bg-raised/45"
+                      }`}
                     >
                       <td className="py-3 pr-4 font-mono text-accent">
                         <div className="flex items-center gap-1.5">
@@ -168,7 +170,7 @@ export function IntelligencePage() {
                               className="text-ink-dim hover:text-accent"
                               title="Open provider report"
                             >
-                              <ExternalLink className="h-3 w-3" />
+                              <ExternalLink className="h-3.5 w-3.5" />
                             </a>
                           ) : null}
                         </div>
@@ -178,6 +180,7 @@ export function IntelligencePage() {
                         {ioc.validation_status.replace(/_/g, " ")}
                       </td>
                       <td className="py-3 pr-4 font-mono text-ink-muted">{ioc.source_field}</td>
+                      <td className="py-3 pr-4 font-mono text-ink-muted">{counts}</td>
                       <td className="py-3">
                         <StatusPill status={enrichment?.lookup_status ?? "skipped"} />
                       </td>
