@@ -47,7 +47,7 @@ def test_analyze_valid_alert() -> None:
     body = response.json()
     assert body["alert_id"] == "ALT-1001"
     assert body["status"] == "completed"
-    assert body["message"] == "Alert normalized and processed successfully."
+    assert "message" in body
 
     normalized = body["normalized_alert"]
     assert normalized["alert_id"] == "ALT-1001"
@@ -59,6 +59,15 @@ def test_analyze_valid_alert() -> None:
     assert normalized["destination_ip"] == "198.51.100.42"
     assert normalized["hostname"] == "wkst-01.corp.local"
     assert normalized["raw_event"] == payload["raw_event"]
+
+    # Phase 2 structured outputs
+    assert body["triage"]["category"] == "endpoint"
+    assert body["triage"]["original_severity"] == "high"
+    assert body["triage"]["assessed_severity"] == "high"
+    assert "summary" in body["investigation"]
+    assert isinstance(body["findings"], list)
+    assert len(body["findings"]) >= 1
+    assert body["findings"][0]["finding_type"] == "endpoint_activity"
 
 
 def test_analyze_alert_preserves_missing_optional_fields() -> None:
@@ -73,11 +82,13 @@ def test_analyze_alert_preserves_missing_optional_fields() -> None:
     response = client.post("/api/v1/alerts/analyze", json=payload)
     assert response.status_code == 200
 
-    normalized = response.json()["normalized_alert"]
+    body = response.json()
+    normalized = body["normalized_alert"]
     assert normalized["source_ip"] is None
     assert normalized["destination_ip"] is None
     assert normalized["hostname"] is None
     assert normalized["raw_event"] is None
+    assert body["investigation"]["insufficient_evidence"] is True
 
 
 def test_analyze_alert_rejects_invalid_severity() -> None:

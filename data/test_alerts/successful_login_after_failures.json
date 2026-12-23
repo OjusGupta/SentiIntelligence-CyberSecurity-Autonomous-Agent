@@ -1,0 +1,20 @@
+{
+  "alert_id": "SYN-AUTH-002",
+  "source": "Synthetic Identity Provider",
+  "timestamp": "2026-12-24T01:15:00Z",
+  "severity": "medium",
+  "title": "Successful login after multiple failures",
+  "description": "Synthetic test alert where a fictional user login succeeded immediately after prior failed attempts.",
+  "source_ip": "203.0.113.77",
+  "destination_ip": "198.51.100.10",
+  "hostname": "vpn-edge-01.example.internal",
+  "raw_event": {
+    "_synthetic_notice": "SYNTHETIC TEST DATA - not a real security incident.",
+    "event_type": "login_success",
+    "username": "mchen_demo",
+    "failed_attempts": 6,
+    "login_succeeded": true,
+    "successful_login_after_failures": true,
+    "auth_method": "password"
+  }
+}

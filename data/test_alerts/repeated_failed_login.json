@@ -1,0 +1,18 @@
+{
+  "alert_id": "SYN-AUTH-001",
+  "source": "Synthetic SIEM",
+  "timestamp": "2026-12-24T01:10:00Z",
+  "severity": "high",
+  "title": "Multiple failed login attempts detected",
+  "description": "Synthetic test alert representing repeated failed authentication attempts against a fictional account.",
+  "source_ip": "192.0.2.45",
+  "destination_ip": "198.51.100.10",
+  "hostname": "sso-gateway-01.example.internal",
+  "raw_event": {
+    "_synthetic_notice": "SYNTHETIC TEST DATA - not a real security incident.",
+    "event_type": "authentication_failure",
+    "username": "jdoe_demo",
+    "failed_attempts": 8,
+    "auth_method": "password"
+  }
+}

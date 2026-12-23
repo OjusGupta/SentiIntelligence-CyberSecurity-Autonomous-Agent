@@ -1,10 +1,10 @@
-"""Tests for deterministic normalization and the LangGraph workflow."""
+"""Tests for deterministic normalization and the Phase 2 LangGraph workflow."""
 
 import copy
 from datetime import datetime, timezone
 from typing import Any
 
-from app.graph.nodes import normalize_alert
+from app.graph.nodes import investigate_alert, normalize_alert, triage_alert
 from app.graph.workflow import analysis_workflow
 
 
@@ -87,4 +87,38 @@ def test_langgraph_workflow_execution() -> None:
     assert result["normalized_alert"] is not None
     assert result["normalized_alert"]["severity"] == "critical"
     assert result["normalized_alert"]["source"] == "microsoft_defender_endpoint"
+    assert result["triage_result"] is not None
+    assert result["triage_result"]["category"] == "authentication"
+    assert result["investigation_result"] is not None
+    assert isinstance(result["findings"], list)
+    assert len(result["findings"]) >= 1
     assert result["original_alert"] == snapshot
+
+
+def test_downstream_nodes_do_not_fabricate_on_upstream_failure() -> None:
+    failed_state = {
+        "normalized_alert": None,
+        "status": "failed",
+        "error": "Normalization failed.",
+        "errors": ["Normalization failed."],
+    }
+
+    triage_out = triage_alert(failed_state)
+    assert triage_out["status"] == "failed"
+    assert triage_out["triage_result"] is None
+
+    inv_out = investigate_alert(failed_state)
+    assert inv_out["status"] == "failed"
+    assert inv_out["investigation_result"] is None
+    assert inv_out["findings"] == []
+
+
+def test_workflow_fails_safely_on_invalid_input() -> None:
+    result = analysis_workflow.invoke({"original_alert": {"severity": "invalid"}})
+
+    assert result["status"] == "failed"
+    assert result["normalized_alert"] is None
+    assert result["triage_result"] is None
+    assert result["investigation_result"] is None
+    assert result["findings"] == []
+    assert result["errors"]

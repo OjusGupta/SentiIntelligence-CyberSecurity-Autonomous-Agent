@@ -1,0 +1,20 @@
+{
+  "alert_id": "SYN-ADMIN-001",
+  "source": "Synthetic Audit Log",
+  "timestamp": "2026-12-24T01:30:00Z",
+  "severity": "medium",
+  "title": "Scheduled administrative maintenance task",
+  "description": "Synthetic test alert representing explicitly authorized maintenance performed by a fictional admin account.",
+  "source_ip": "10.10.0.5",
+  "destination_ip": "10.10.0.12",
+  "hostname": "admin-jump-01.example.internal",
+  "raw_event": {
+    "_synthetic_notice": "SYNTHETIC TEST DATA - not a real security incident.",
+    "event_type": "process_start",
+    "username": "admin_demo",
+    "is_authorized_admin": true,
+    "maintenance_window": true,
+    "change_ticket": "CHG-000123",
+    "action": "configuration_backup"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "alert_id": "SYN-ENDP-001",
+  "source": "Synthetic EDR",
+  "timestamp": "2026-12-24T01:25:00Z",
+  "severity": "high",
+  "title": "Suspicious endpoint process execution",
+  "description": "Synthetic test alert with fictional process and command-line metadata for defensive review.",
+  "source_ip": "10.10.30.42",
+  "destination_ip": null,
+  "hostname": "wkst-demo-07.example.internal",
+  "raw_event": {
+    "_synthetic_notice": "SYNTHETIC TEST DATA - not a real security incident.",
+    "event_type": "process_start",
+    "username": "alex_demo",
+    "process_name": "powershell.exe",
+    "parent_process": "explorer.exe",
+    "command_line": "powershell.exe -NoProfile -Command Get-Date"
+  }
+}

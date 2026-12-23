@@ -1,0 +1,20 @@
+{
+  "alert_id": "SYN-DATA-001",
+  "source": "Synthetic DLP Sensor",
+  "timestamp": "2026-12-24T01:20:00Z",
+  "severity": "medium",
+  "title": "Large outbound data transfer observed",
+  "description": "Synthetic test alert reporting outbound transfer volume above a fictional host baseline.",
+  "source_ip": "10.10.20.15",
+  "destination_ip": "198.51.100.200",
+  "hostname": "filesrv-02.example.internal",
+  "raw_event": {
+    "_synthetic_notice": "SYNTHETIC TEST DATA - not a real security incident.",
+    "event_type": "outbound_transfer",
+    "username": "svc_export_demo",
+    "bytes_transferred": 1500000000,
+    "baseline_bytes": 100000000,
+    "protocol": "https",
+    "destination_domain": "uploads.example.invalid"
+  }
+}
