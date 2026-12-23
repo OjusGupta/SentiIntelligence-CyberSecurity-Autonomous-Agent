@@ -4,7 +4,7 @@ from typing import Any, TypedDict
 
 
 class AnalysisState(TypedDict, total=False):
-    """Typed state passed through the alert analysis workflow."""
+    """Typed state passed through the supervisor-orchestrated alert analysis workflow."""
 
     # Phase 1 fields (preserved)
     original_alert: dict[str, Any]
@@ -18,7 +18,22 @@ class AnalysisState(TypedDict, total=False):
     findings: list[dict[str, Any]]
     errors: list[str]
 
-    # Phase 3 fields
+    # Phase 3 fields (preserved)
     extracted_iocs: list[dict[str, Any]]
     enrichment_results: dict[str, Any] | None
     enrichment_errors: list[str]
+
+    # Phase 4 orchestration fields
+    current_stage: str
+    next_node: str | None
+    completed_agents: list[str]
+    pending_agents: list[str]
+    skipped_agents: list[str]
+    failed_agents: list[str]
+    execution_history: list[dict[str, Any]]
+    supervisor_decisions: list[dict[str, Any]]
+    retry_counts: dict[str, int]
+    supervisor_step_count: int
+    max_steps: int
+    workflow_status: str
+    agent_summaries: dict[str, str]

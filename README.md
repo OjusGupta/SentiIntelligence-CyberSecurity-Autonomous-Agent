@@ -77,5 +77,6 @@ External threat intelligence enrichment is **disabled by default** (`THREAT_INTE
 - [Architecture](docs/ARCHITECTURE.md)
 - [Agent Workflow](docs/AGENT_WORKFLOW.md)
 - [Threat Intelligence & IOC Enrichment](docs/THREAT_INTELLIGENCE.md)
+- [Multi-Agent Supervisor & Orchestration](docs/ORCHESTRATION.md)
 - [Development Plan](docs/DEVELOPMENT_PLAN.md)
 - [AI Agent Guidelines](AGENTS.md)

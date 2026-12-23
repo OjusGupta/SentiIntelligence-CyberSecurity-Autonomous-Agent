@@ -1,5 +1,6 @@
-"""Pydantic schemas for triage, investigation, findings, and incident responses."""
+"""Pydantic schemas for triage, investigation, findings, orchestration, and responses."""
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -9,6 +10,15 @@ from app.services.ioc_extractor import IOC
 from app.services.threat_intel.schemas import ThreatIntelligenceSummary
 
 AnalysisStatus = Literal["completed", "failed"]
+WorkflowStatus = Literal["completed", "completed_with_errors", "failed"]
+AgentExecutionStatus = Literal["pending", "running", "completed", "failed", "skipped"]
+RouteTarget = Literal[
+    "triage",
+    "investigation",
+    "ioc_extraction",
+    "threat_intelligence",
+    "finalize",
+]
 
 AlertCategory = Literal[
     "authentication",
@@ -99,11 +109,38 @@ class InvestigationResult(BaseModel):
     )
 
 
+class SupervisorDecision(BaseModel):
+    """Structured routing decision made by the Supervisor Agent."""
+
+    step: int = Field(..., ge=1, description="1-based supervisor decision counter.")
+    next_node: RouteTarget = Field(..., description="Next workflow node selected by the supervisor.")
+    reason: str = Field(..., min_length=1, description="Concise explanation for selecting this node.")
+    timestamp: datetime = Field(..., description="UTC timestamp when the routing decision was made.")
+
+
+class AgentExecutionRecord(BaseModel):
+    """Execution audit record for a single agent or pipeline node invocation."""
+
+    agent_name: str = Field(..., min_length=1, description="Name of the executed agent/node.")
+    status: AgentExecutionStatus = Field(..., description="Outcome status for this execution.")
+    started_at: datetime | None = Field(default=None, description="UTC start timestamp.")
+    ended_at: datetime | None = Field(default=None, description="UTC completion timestamp.")
+    duration_ms: float | None = Field(default=None, ge=0.0, description="Execution duration in milliseconds.")
+    routing_reason: str | None = Field(default=None, description="Supervisor reason for invoking this agent.")
+    summary: str | None = Field(default=None, description="Concise outcome summary (no secrets).")
+    error: str | None = Field(default=None, description="Safe error detail if execution failed.")
+    attempt: int = Field(default=1, ge=1, description="1-based attempt number for this agent.")
+
+
 class AnalysisResponse(BaseModel):
-    """Response returned after running the Phase 3 alert analysis workflow."""
+    """Response returned after running the Phase 4 supervisor-orchestrated workflow."""
 
     alert_id: str = Field(..., min_length=1, description="Identifier of the analyzed alert.")
-    status: AnalysisStatus = Field(..., description="Workflow execution status.")
+    status: AnalysisStatus = Field(..., description="Overall analysis status (backward compatible).")
+    workflow_status: WorkflowStatus = Field(
+        default="completed",
+        description="Detailed orchestration status: completed, completed_with_errors, or failed.",
+    )
     normalized_alert: NormalizedAlert = Field(..., description="Deterministically normalized alert data.")
     triage: TriageResult = Field(..., description="Structured Alert Triage Agent output.")
     investigation: InvestigationResult = Field(..., description="Structured Log Investigation Agent output.")
@@ -118,5 +155,20 @@ class AnalysisResponse(BaseModel):
     threat_intelligence: ThreatIntelligenceSummary = Field(
         ...,
         description="Passive threat intelligence enrichment summary (contextual, not proof of compromise).",
+    )
+    execution_trace: list[AgentExecutionRecord] = Field(
+        default_factory=list,
+        description="Chronological execution trace of all agents and orchestration steps.",
+    )
+    supervisor_decisions: list[SupervisorDecision] = Field(
+        default_factory=list,
+        description="Ordered routing decisions made by the Supervisor Agent.",
+    )
+    completed_agents: list[str] = Field(default_factory=list, description="Agents completed successfully.")
+    skipped_agents: list[str] = Field(default_factory=list, description="Agents intentionally skipped.")
+    failed_agents: list[str] = Field(default_factory=list, description="Agents that encountered failures.")
+    agent_summaries: dict[str, str] = Field(
+        default_factory=dict,
+        description="Short human-readable summary keyed by agent name.",
     )
     message: str = Field(..., min_length=1, description="Human-readable outcome summary.")

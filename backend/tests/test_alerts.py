@@ -80,6 +80,17 @@ def test_analyze_valid_alert() -> None:
     assert body["threat_intelligence"]["enabled"] is False
     assert body["threat_intelligence"]["status"] == "skipped"
 
+    # Phase 4 orchestration outputs
+    assert body["workflow_status"] == "completed"
+    assert isinstance(body["execution_trace"], list)
+    assert len(body["execution_trace"]) >= 5
+    assert isinstance(body["supervisor_decisions"], list)
+    assert body["supervisor_decisions"][-1]["next_node"] == "finalize"
+    assert "triage_agent" in body["completed_agents"]
+    assert "investigation_agent" in body["completed_agents"]
+    assert "ioc_extraction" in body["completed_agents"]
+    assert isinstance(body["agent_summaries"], dict)
+
 
 def test_analyze_alert_with_mocked_enrichment(monkeypatch: Any) -> None:
     def handler(request: httpx.Request) -> httpx.Response:

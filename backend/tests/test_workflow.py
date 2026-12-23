@@ -117,6 +117,7 @@ def test_workflow_preserves_prior_results_on_provider_failure() -> None:
     result = workflow.invoke({"original_alert": original})
 
     assert result["status"] == "completed"
+    assert result["workflow_status"] == "completed_with_errors"
     assert result["triage_result"] is not None
     assert result["investigation_result"] is not None
     assert len(result["findings"]) >= 1
