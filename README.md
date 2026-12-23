@@ -61,11 +61,21 @@ SentinelX/
 
 ## Running the Backend
 
-**Status: Pending** — The FastAPI application and endpoints are not yet implemented in Phase 1. Setup and run commands will be documented here once Phase 2 is complete.
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+- Health check: `http://127.0.0.1:8000/health`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- Analyze endpoint: `POST http://127.0.0.1:8000/api/v1/alerts/analyze`
+
+External threat intelligence enrichment is **disabled by default** (`THREAT_INTEL_ENABLED=false`). No API key is required to run or test locally.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Agent Workflow](docs/AGENT_WORKFLOW.md)
+- [Threat Intelligence & IOC Enrichment](docs/THREAT_INTELLIGENCE.md)
 - [Development Plan](docs/DEVELOPMENT_PLAN.md)
 - [AI Agent Guidelines](AGENTS.md)

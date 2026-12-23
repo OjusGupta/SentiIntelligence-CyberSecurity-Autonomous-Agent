@@ -1,11 +1,16 @@
-"""Tests for deterministic normalization and the Phase 2 LangGraph workflow."""
+"""Tests for deterministic normalization and the Phase 3 LangGraph workflow."""
 
 import copy
 from datetime import datetime, timezone
 from typing import Any
 
+import httpx
+
+from app.config import Settings
 from app.graph.nodes import investigate_alert, normalize_alert, triage_alert
-from app.graph.workflow import analysis_workflow
+from app.graph.workflow import analysis_workflow, build_analysis_workflow
+from app.services.threat_intel.service import ThreatIntelService
+from app.services.threat_intel.virustotal import VirusTotalProvider
 
 
 def _make_original_alert() -> dict[str, Any]:
@@ -92,7 +97,32 @@ def test_langgraph_workflow_execution() -> None:
     assert result["investigation_result"] is not None
     assert isinstance(result["findings"], list)
     assert len(result["findings"]) >= 1
+    assert isinstance(result["extracted_iocs"], list)
+    assert result["enrichment_results"] is not None
     assert result["original_alert"] == snapshot
+
+
+def test_workflow_preserves_prior_results_on_provider_failure() -> None:
+    def failing_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.TimeoutException("simulated timeout")
+
+    client = httpx.Client(transport=httpx.MockTransport(failing_handler))
+    provider = VirusTotalProvider(api_key="test-key", client=client)
+    settings = Settings(threat_intel_enabled=True, threat_intel_provider="virustotal")
+    service = ThreatIntelService(settings=settings, provider=provider)
+    workflow = build_analysis_workflow(threat_intel_service=service)
+
+    original = _make_original_alert()
+    original["destination_ip"] = "8.8.8.8"
+    result = workflow.invoke({"original_alert": original})
+
+    assert result["status"] == "completed"
+    assert result["triage_result"] is not None
+    assert result["investigation_result"] is not None
+    assert len(result["findings"]) >= 1
+    assert result["enrichment_results"]["status"] == "unavailable"
+    assert result["enrichment_errors"]
+    client.close()
 
 
 def test_downstream_nodes_do_not_fabricate_on_upstream_failure() -> None:
@@ -121,4 +151,6 @@ def test_workflow_fails_safely_on_invalid_input() -> None:
     assert result["triage_result"] is None
     assert result["investigation_result"] is None
     assert result["findings"] == []
+    assert result["extracted_iocs"] == []
+    assert result["enrichment_results"] is None
     assert result["errors"]

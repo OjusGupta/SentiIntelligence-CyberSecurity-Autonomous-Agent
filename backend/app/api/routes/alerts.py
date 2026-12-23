@@ -10,6 +10,8 @@ from app.schemas.incident import (
     SecurityFinding,
     TriageResult,
 )
+from app.services.ioc_extractor import IOC
+from app.services.threat_intel.schemas import ThreatIntelligenceSummary
 
 router = APIRouter(prefix="/api/v1/alerts", tags=["alerts"])
 
@@ -18,10 +20,10 @@ router = APIRouter(prefix="/api/v1/alerts", tags=["alerts"])
     "/analyze",
     response_model=AnalysisResponse,
     status_code=status.HTTP_200_OK,
-    summary="Normalize, triage, and investigate a security alert",
+    summary="Normalize, triage, investigate, and enrich a security alert",
 )
 def analyze_alert(alert: AlertRequest) -> AnalysisResponse:
-    """Accept an AlertRequest, run the Phase 2 LangGraph workflow, and return AnalysisResponse."""
+    """Accept an AlertRequest, run the Phase 3 LangGraph workflow, and return AnalysisResponse."""
     result = analysis_workflow.invoke({"original_alert": alert.model_dump(mode="python")})
 
     workflow_status = result.get("status", "failed")
@@ -29,6 +31,8 @@ def analyze_alert(alert: AlertRequest) -> AnalysisResponse:
     triage_data = result.get("triage_result")
     investigation_data = result.get("investigation_result")
     findings_data = result.get("findings") or []
+    extracted_iocs_data = result.get("extracted_iocs") or []
+    enrichment_data = result.get("enrichment_results")
     error = result.get("error")
 
     if (
@@ -36,6 +40,7 @@ def analyze_alert(alert: AlertRequest) -> AnalysisResponse:
         or normalized_data is None
         or triage_data is None
         or investigation_data is None
+        or enrichment_data is None
     ):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -46,6 +51,8 @@ def analyze_alert(alert: AlertRequest) -> AnalysisResponse:
     triage = TriageResult.model_validate(triage_data)
     investigation = InvestigationResult.model_validate(investigation_data)
     findings = [SecurityFinding.model_validate(item) for item in findings_data]
+    extracted_iocs = [IOC.model_validate(item) for item in extracted_iocs_data]
+    threat_intel = ThreatIntelligenceSummary.model_validate(enrichment_data)
 
     return AnalysisResponse(
         alert_id=normalized_alert.alert_id,
@@ -54,5 +61,7 @@ def analyze_alert(alert: AlertRequest) -> AnalysisResponse:
         triage=triage,
         investigation=investigation,
         findings=findings,
-        message="Alert normalized, triaged, and investigated successfully.",
+        extracted_iocs=extracted_iocs,
+        threat_intelligence=threat_intel,
+        message="Alert normalized, triaged, investigated, and processed for IOC enrichment.",
     )

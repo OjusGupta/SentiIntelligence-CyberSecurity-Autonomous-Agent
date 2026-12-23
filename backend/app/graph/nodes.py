@@ -6,9 +6,13 @@ from typing import Any
 
 from app.agents.investigation_agent import run_investigation
 from app.agents.triage_agent import run_triage
+from app.config import get_settings
 from app.graph.state import AnalysisState
 from app.schemas.alert import ALLOWED_SEVERITIES
 from app.schemas.incident import TriageResult
+from app.services.ioc_extractor import IOC, extract_iocs
+from app.services.threat_intel.schemas import ThreatIntelligenceSummary
+from app.services.threat_intel.service import ThreatIntelService
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _SOURCE_SEP_RE = re.compile(r"[\s\-]+")
@@ -171,4 +175,79 @@ def investigate_alert(state: AnalysisState) -> AnalysisState:
         "status": "completed",
         "error": None,
         "errors": list(state.get("errors") or []),
+    }
+
+
+def extract_iocs_node(state: AnalysisState) -> AnalysisState:
+    """Extract and validate IOCs from normalized_alert and investigation evidence."""
+    if state.get("status") == "failed" or not isinstance(state.get("normalized_alert"), dict):
+        return {
+            "extracted_iocs": [],
+            "enrichment_errors": list(state.get("enrichment_errors") or []),
+        }
+
+    try:
+        iocs = extract_iocs(
+            alert=state["normalized_alert"],
+            investigation=state.get("investigation_result"),
+        )
+    except Exception as exc:
+        error_msg = f"IOC extraction failed: {type(exc).__name__}"
+        enrichment_errors = list(state.get("enrichment_errors") or [])
+        enrichment_errors.append(error_msg)
+        return {
+            "extracted_iocs": [],
+            "enrichment_errors": enrichment_errors,
+        }
+
+    return {
+        "extracted_iocs": [ioc.model_dump(mode="python") for ioc in iocs],
+        "enrichment_errors": list(state.get("enrichment_errors") or []),
+    }
+
+
+def enrich_threat_intel_node(
+    state: AnalysisState,
+    service: ThreatIntelService | None = None,
+) -> AnalysisState:
+    """Enrich extracted IOCs using the passive ThreatIntelService.
+
+    Enrichment failures never crash the workflow or overwrite prior triage or
+    investigation results.
+    """
+    if state.get("status") == "failed" or not isinstance(state.get("normalized_alert"), dict):
+        return {
+            "enrichment_results": None,
+            "enrichment_errors": list(state.get("enrichment_errors") or []),
+        }
+
+    raw_iocs = state.get("extracted_iocs") or []
+    iocs = [IOC.model_validate(item) for item in raw_iocs]
+    active_service = service or ThreatIntelService(settings=get_settings())
+
+    try:
+        summary = active_service.enrich_iocs(iocs)
+    except Exception as exc:
+        error_msg = f"Threat intelligence enrichment failed: {type(exc).__name__}"
+        enrichment_errors = list(state.get("enrichment_errors") or [])
+        enrichment_errors.append(error_msg)
+        fallback = ThreatIntelligenceSummary(
+            enabled=get_settings().threat_intel_enabled,
+            provider=get_settings().threat_intel_provider,
+            status="unavailable",
+            total_iocs_considered=len(iocs),
+            skipped_count=len(iocs),
+            results=[],
+            errors=[error_msg],
+        )
+        return {
+            "enrichment_results": fallback.model_dump(mode="python"),
+            "enrichment_errors": enrichment_errors,
+        }
+
+    enrichment_errors = list(state.get("enrichment_errors") or [])
+    enrichment_errors.extend(summary.errors)
+    return {
+        "enrichment_results": summary.model_dump(mode="python"),
+        "enrichment_errors": enrichment_errors,
     }

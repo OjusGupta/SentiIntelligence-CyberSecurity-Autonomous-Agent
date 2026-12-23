@@ -2,9 +2,15 @@
 
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
+from app.api.routes import alerts as alerts_route
+from app.graph.workflow import build_analysis_workflow
 from app.main import app
+from app.config import Settings
+from app.services.threat_intel.service import ThreatIntelService
+from app.services.threat_intel.virustotal import VirusTotalProvider
 
 client = TestClient(app)
 
@@ -69,6 +75,52 @@ def test_analyze_valid_alert() -> None:
     assert len(body["findings"]) >= 1
     assert body["findings"][0]["finding_type"] == "endpoint_activity"
 
+    # Phase 3 structured outputs (disabled by default)
+    assert isinstance(body["extracted_iocs"], list)
+    assert body["threat_intelligence"]["enabled"] is False
+    assert body["threat_intelligence"]["status"] == "skipped"
+
+
+def test_analyze_alert_with_mocked_enrichment(monkeypatch: Any) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "attributes": {
+                        "last_analysis_stats": {
+                            "malicious": 4,
+                            "suspicious": 0,
+                            "harmless": 40,
+                            "undetected": 5,
+                        },
+                        "reputation": -5,
+                        "country": "DE",
+                        "asn": 64496,
+                    }
+                }
+            },
+        )
+
+    mock_client = httpx.Client(transport=httpx.MockTransport(handler))
+    provider = VirusTotalProvider(api_key="never-leak-this-key", client=mock_client)
+    settings = Settings(threat_intel_enabled=True, threat_intel_provider="virustotal")
+    service = ThreatIntelService(settings=settings, provider=provider)
+    monkeypatch.setattr(alerts_route, "analysis_workflow", build_analysis_workflow(service))
+
+    payload = _sample_alert_payload(destination_ip="8.8.8.8")
+    response = client.post("/api/v1/alerts/analyze", json=payload)
+    assert response.status_code == 200
+
+    raw_text = response.text
+    assert "never-leak-this-key" not in raw_text
+
+    ti = response.json()["threat_intelligence"]
+    assert ti["enabled"] is True
+    assert ti["enriched_count"] == 1
+    assert ti["status"] == "completed"
+    mock_client.close()
+
 
 def test_analyze_alert_preserves_missing_optional_fields() -> None:
     payload = {
@@ -89,6 +141,7 @@ def test_analyze_alert_preserves_missing_optional_fields() -> None:
     assert normalized["hostname"] is None
     assert normalized["raw_event"] is None
     assert body["investigation"]["insufficient_evidence"] is True
+    assert body["extracted_iocs"] == []
 
 
 def test_analyze_alert_rejects_invalid_severity() -> None:

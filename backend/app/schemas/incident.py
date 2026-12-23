@@ -5,6 +5,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.alert import NormalizedAlert, SeverityLevel
+from app.services.ioc_extractor import IOC
+from app.services.threat_intel.schemas import ThreatIntelligenceSummary
 
 AnalysisStatus = Literal["completed", "failed"]
 
@@ -98,7 +100,7 @@ class InvestigationResult(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    """Response returned after running the Phase 2 alert analysis workflow."""
+    """Response returned after running the Phase 3 alert analysis workflow."""
 
     alert_id: str = Field(..., min_length=1, description="Identifier of the analyzed alert.")
     status: AnalysisStatus = Field(..., description="Workflow execution status.")
@@ -108,5 +110,13 @@ class AnalysisResponse(BaseModel):
     findings: list[SecurityFinding] = Field(
         default_factory=list,
         description="Aggregated findings produced during analysis.",
+    )
+    extracted_iocs: list[IOC] = Field(
+        default_factory=list,
+        description="Validated Indicators of Compromise extracted from the alert and evidence.",
+    )
+    threat_intelligence: ThreatIntelligenceSummary = Field(
+        ...,
+        description="Passive threat intelligence enrichment summary (contextual, not proof of compromise).",
     )
     message: str = Field(..., min_length=1, description="Human-readable outcome summary.")
