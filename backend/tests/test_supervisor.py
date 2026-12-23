@@ -65,7 +65,22 @@ def test_supervisor_routing_sequence_with_external_ioc() -> None:
     state["completed_agents"].append("threat_intelligence_enrichment")
     state["supervisor_step_count"] = d4.step
     d5 = decide_next_step(state, threat_intel_enabled=True)
-    assert d5.next_node == "finalize"
+    assert d5.next_node == "evidence_correlation"
+
+    state["completed_agents"].append("evidence_correlation")
+    state["supervisor_step_count"] = d5.step
+    d6 = decide_next_step(state, threat_intel_enabled=True)
+    assert d6.next_node == "risk_assessment"
+
+    state["completed_agents"].append("risk_assessment")
+    state["supervisor_step_count"] = d6.step
+    d7 = decide_next_step(state, threat_intel_enabled=True)
+    assert d7.next_node == "response_planning"
+
+    state["completed_agents"].append("response_planning")
+    state["supervisor_step_count"] = d7.step
+    d8 = decide_next_step(state, threat_intel_enabled=True)
+    assert d8.next_node == "finalize"
 
 
 def test_supervisor_skips_threat_intel_when_no_external_iocs() -> None:
@@ -82,7 +97,7 @@ def test_supervisor_skips_threat_intel_when_no_external_iocs() -> None:
         "supervisor_step_count": 3,
     }
     decision = decide_next_step(state, threat_intel_enabled=True)
-    assert decision.next_node == "finalize"
+    assert decision.next_node == "evidence_correlation"
     assert "no externally queryable" in decision.reason.lower()
 
 
@@ -98,7 +113,7 @@ def test_supervisor_skips_threat_intel_when_disabled() -> None:
         "supervisor_step_count": 3,
     }
     decision = decide_next_step(state, threat_intel_enabled=False)
-    assert decision.next_node == "finalize"
+    assert decision.next_node == "evidence_correlation"
     assert "disabled" in decision.reason.lower()
 
 
@@ -112,6 +127,9 @@ def test_supervisor_prevents_duplicate_execution() -> None:
             "investigation_agent",
             "ioc_extraction",
             "threat_intelligence_enrichment",
+            "evidence_correlation",
+            "risk_assessment",
+            "response_planning",
         ],
         "skipped_agents": [],
         "failed_agents": [],
@@ -154,10 +172,11 @@ def test_supervisor_bounded_retry_behavior() -> None:
     assert d1.next_node == "threat_intelligence"
     assert "retrying" in d1.reason.lower()
 
-    # After retry fails (retry_count == 1 == max_retries), finalize safely.
+    # After retry fails (retry_count == 1 == max_retries), proceed to evidence_correlation
+    # so optional enrichment failure does not block risk assessment.
     state["retry_counts"]["threat_intelligence_enrichment"] = 1
     d2 = decide_next_step(state, max_retries=1, threat_intel_enabled=True)
-    assert d2.next_node == "finalize"
+    assert d2.next_node == "evidence_correlation"
 
 
 def test_supervisor_finalizes_on_normalization_failure() -> None:
@@ -217,6 +236,9 @@ def test_end_to_end_workflow_trace_and_order() -> None:
         "investigation_agent",
         "ioc_extraction",
         "threat_intelligence_enrichment",
+        "evidence_correlation",
+        "risk_assessment",
+        "response_planning",
         "finalize",
     ]
     assert [d["next_node"] for d in result["supervisor_decisions"]] == [
@@ -224,6 +246,9 @@ def test_end_to_end_workflow_trace_and_order() -> None:
         "investigation",
         "ioc_extraction",
         "threat_intelligence",
+        "evidence_correlation",
+        "risk_assessment",
+        "response_planning",
         "finalize",
     ]
     assert "never-expose-this" not in str(result["execution_history"])

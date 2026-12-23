@@ -89,7 +89,20 @@ def test_analyze_valid_alert() -> None:
     assert "triage_agent" in body["completed_agents"]
     assert "investigation_agent" in body["completed_agents"]
     assert "ioc_extraction" in body["completed_agents"]
+    assert "evidence_correlation" in body["completed_agents"]
+    assert "risk_assessment" in body["completed_agents"]
+    assert "response_planning" in body["completed_agents"]
     assert isinstance(body["agent_summaries"], dict)
+
+    # Phase 5 risk assessment & response planning outputs
+    assert isinstance(body["correlated_evidence"], list)
+    assert body["risk_assessment_status"] == "completed"
+    assert 0 <= body["risk_assessment"]["score"] <= 100
+    assert body["risk_assessment"]["classification"] in {"low", "medium", "high", "critical"}
+    assert 0.0 <= body["risk_assessment"]["confidence"] <= 1.0
+    assert isinstance(body["response_recommendations"], list)
+    assert isinstance(body["approval_records"], list)
+    assert all(r["execution_status"] == "not_executed" for r in body["response_recommendations"])
 
 
 def test_analyze_alert_with_mocked_enrichment(monkeypatch: Any) -> None:

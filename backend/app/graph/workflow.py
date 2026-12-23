@@ -10,11 +10,14 @@ from app.agents.supervisor_agent import (
 )
 from app.graph.edges import route_from_supervisor
 from app.graph.nodes import (
+    correlate_evidence_node,
     enrich_threat_intel_node,
     extract_iocs_node,
     finalize_node,
     investigate_alert,
     normalize_alert,
+    plan_response_node,
+    risk_assessment_node,
     supervisor_node,
     triage_alert,
 )
@@ -28,15 +31,18 @@ def build_analysis_workflow(
     max_steps: int = DEFAULT_MAX_SUPERVISOR_STEPS,
     max_retries: int = DEFAULT_MAX_RETRIES_PER_AGENT,
 ) -> Any:
-    """Build and compile the Phase 4 supervisor-driven LangGraph workflow.
+    """Build and compile the Phase 5 supervisor-driven LangGraph workflow.
 
     Flow:
     START -> normalize_alert -> supervisor
-          -- triage              -> triage_agent                  -> supervisor
-          -- investigation       -> investigation_agent           -> supervisor
-          -- ioc_extraction      -> ioc_extraction                -> supervisor
-          -- threat_intelligence -> threat_intelligence_enrichment -> supervisor
-          -- finalize            -> finalize                      -> END
+          -- triage               -> triage_agent                   -> supervisor
+          -- investigation        -> investigation_agent            -> supervisor
+          -- ioc_extraction       -> ioc_extraction                 -> supervisor
+          -- threat_intelligence  -> threat_intelligence_enrichment -> supervisor
+          -- evidence_correlation -> evidence_correlation           -> supervisor
+          -- risk_assessment      -> risk_assessment                -> supervisor
+          -- response_planning    -> response_planning              -> supervisor
+          -- finalize             -> finalize                       -> END
     """
     ti_enabled: bool | None = None
     ti_provider: str | None = None
@@ -57,6 +63,13 @@ def build_analysis_workflow(
     def _enrich(state: AnalysisState) -> AnalysisState:
         return enrich_threat_intel_node(state, service=threat_intel_service)
 
+    def _correlate(state: AnalysisState) -> AnalysisState:
+        return correlate_evidence_node(
+            state,
+            threat_intel_enabled=ti_enabled,
+            threat_intel_provider=ti_provider,
+        )
+
     def _finalize(state: AnalysisState) -> AnalysisState:
         return finalize_node(
             state,
@@ -71,6 +84,9 @@ def build_analysis_workflow(
     graph.add_node("investigation_agent", investigate_alert)
     graph.add_node("ioc_extraction", extract_iocs_node)
     graph.add_node("threat_intelligence_enrichment", _enrich)
+    graph.add_node("evidence_correlation", _correlate)
+    graph.add_node("risk_assessment", risk_assessment_node)
+    graph.add_node("response_planning", plan_response_node)
     graph.add_node("finalize", _finalize)
 
     graph.add_edge(START, "normalize_alert")
@@ -84,6 +100,9 @@ def build_analysis_workflow(
             "investigation": "investigation_agent",
             "ioc_extraction": "ioc_extraction",
             "threat_intelligence": "threat_intelligence_enrichment",
+            "evidence_correlation": "evidence_correlation",
+            "risk_assessment": "risk_assessment",
+            "response_planning": "response_planning",
             "finalize": "finalize",
         },
     )
@@ -92,6 +111,9 @@ def build_analysis_workflow(
     graph.add_edge("investigation_agent", "supervisor")
     graph.add_edge("ioc_extraction", "supervisor")
     graph.add_edge("threat_intelligence_enrichment", "supervisor")
+    graph.add_edge("evidence_correlation", "supervisor")
+    graph.add_edge("risk_assessment", "supervisor")
+    graph.add_edge("response_planning", "supervisor")
     graph.add_edge("finalize", END)
 
     return graph.compile()

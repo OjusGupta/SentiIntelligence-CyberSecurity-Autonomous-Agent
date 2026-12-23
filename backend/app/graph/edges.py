@@ -8,6 +8,9 @@ _VALID_ROUTES: frozenset[str] = frozenset(
         "investigation",
         "ioc_extraction",
         "threat_intelligence",
+        "evidence_correlation",
+        "risk_assessment",
+        "response_planning",
         "finalize",
     }
 )

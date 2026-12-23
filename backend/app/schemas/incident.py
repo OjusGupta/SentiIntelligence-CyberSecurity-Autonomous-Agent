@@ -1,12 +1,15 @@
-"""Pydantic schemas for triage, investigation, findings, orchestration, and responses."""
+"""Pydantic schemas for triage, investigation, findings, orchestration, risk, and responses."""
 
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.agents.response_planner import ApprovalRecord, ResponseRecommendation
 from app.schemas.alert import NormalizedAlert, SeverityLevel
+from app.services.evidence_correlator import CorrelatedEvidence
 from app.services.ioc_extractor import IOC
+from app.services.risk_assessment import RiskAssessment
 from app.services.threat_intel.schemas import ThreatIntelligenceSummary
 
 AnalysisStatus = Literal["completed", "failed"]
@@ -17,6 +20,9 @@ RouteTarget = Literal[
     "investigation",
     "ioc_extraction",
     "threat_intelligence",
+    "evidence_correlation",
+    "risk_assessment",
+    "response_planning",
     "finalize",
 ]
 
@@ -133,7 +139,7 @@ class AgentExecutionRecord(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    """Response returned after running the Phase 4 supervisor-orchestrated workflow."""
+    """Response returned after running the Phase 5 supervisor-orchestrated workflow."""
 
     alert_id: str = Field(..., min_length=1, description="Identifier of the analyzed alert.")
     status: AnalysisStatus = Field(..., description="Overall analysis status (backward compatible).")
@@ -155,6 +161,26 @@ class AnalysisResponse(BaseModel):
     threat_intelligence: ThreatIntelligenceSummary = Field(
         ...,
         description="Passive threat intelligence enrichment summary (contextual, not proof of compromise).",
+    )
+    correlated_evidence: list[CorrelatedEvidence] = Field(
+        default_factory=list,
+        description="Deduplicated, traceable evidence correlated across specialist agents.",
+    )
+    risk_assessment: RiskAssessment | None = Field(
+        default=None,
+        description="Deterministic, explainable risk score and separate confidence assessment.",
+    )
+    risk_assessment_status: str = Field(
+        default="completed",
+        description="Execution status of the risk assessment stage.",
+    )
+    response_recommendations: list[ResponseRecommendation] = Field(
+        default_factory=list,
+        description="Prioritized, evidence-grounded defensive recommendations (not executed).",
+    )
+    approval_records: list[ApprovalRecord] = Field(
+        default_factory=list,
+        description="Human approval records for consequential/disruptive recommendations.",
     )
     execution_trace: list[AgentExecutionRecord] = Field(
         default_factory=list,

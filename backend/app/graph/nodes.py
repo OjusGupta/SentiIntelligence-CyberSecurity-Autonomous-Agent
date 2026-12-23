@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from app.agents.investigation_agent import run_investigation
+from app.agents.response_planner import generate_response_plan
 from app.agents.supervisor_agent import (
     ALL_SPECIALIST_AGENTS,
     DEFAULT_MAX_RETRIES_PER_AGENT,
@@ -18,7 +19,9 @@ from app.config import get_settings
 from app.graph.state import AnalysisState
 from app.schemas.alert import ALLOWED_SEVERITIES
 from app.schemas.incident import AgentExecutionRecord, TriageResult
+from app.services.evidence_correlator import CorrelatedEvidence, correlate_evidence
 from app.services.ioc_extractor import IOC, extract_iocs
+from app.services.risk_assessment import RiskAssessment, assess_risk
 from app.services.threat_intel.schemas import IOCEnrichment, LookupStatus, ThreatIntelligenceSummary
 from app.services.threat_intel.service import ThreatIntelService
 
@@ -293,6 +296,9 @@ def supervisor_node(
         "investigation": "investigation_agent",
         "ioc_extraction": "ioc_extraction",
         "threat_intelligence": "threat_intelligence_enrichment",
+        "evidence_correlation": "evidence_correlation",
+        "risk_assessment": "risk_assessment",
+        "response_planning": "response_planning",
     }
     target_agent = route_to_agent.get(decision.next_node)
     if target_agent and target_agent in failed_set:
@@ -801,6 +807,354 @@ def enrich_threat_intel_node(
     }
 
 
+def correlate_evidence_node(
+    state: AnalysisState,
+    *,
+    threat_intel_enabled: bool | None = None,
+    threat_intel_provider: str | None = None,
+) -> AnalysisState:
+    """Correlate, deduplicate, and classify evidence from completed stages."""
+    started_at = datetime.now(timezone.utc)
+    t0 = time.perf_counter()
+    routing_reason = _last_routing_reason(state, "evidence_correlation")
+    attempt = dict(state.get("retry_counts") or {}).get("evidence_correlation", 0) + 1
+    history = list(state.get("execution_history") or [])
+    summaries = dict(state.get("agent_summaries") or {})
+    completed = list(state.get("completed_agents") or [])
+    skipped = list(state.get("skipped_agents") or [])
+    failed = list(state.get("failed_agents") or [])
+    enrichment_results = state.get("enrichment_results")
+
+    settings = get_settings()
+    ti_enabled = threat_intel_enabled if threat_intel_enabled is not None else settings.threat_intel_enabled
+    ti_provider = threat_intel_provider or settings.threat_intel_provider
+
+    # Record skipped threat intelligence cleanly before correlation sees enrichment_results.
+    if (
+        enrichment_results is None
+        and "threat_intelligence_enrichment" not in completed
+        and "threat_intelligence_enrichment" not in failed
+        and "threat_intelligence_enrichment" not in skipped
+    ):
+        raw_iocs = state.get("extracted_iocs") or []
+        iocs = [IOC.model_validate(item) for item in raw_iocs]
+        skip_reason = routing_reason or "External threat intelligence enrichment was skipped."
+        skipped_summary = ThreatIntelligenceSummary(
+            enabled=ti_enabled,
+            provider=ti_provider,
+            status="skipped",
+            total_iocs_considered=len(iocs),
+            skipped_count=len(iocs),
+            results=[
+                IOCEnrichment(
+                    indicator=ioc.normalized_value,
+                    indicator_type=ioc.type,
+                    provider=ti_provider,
+                    lookup_status=LookupStatus.SKIPPED,
+                    error=skip_reason,
+                )
+                for ioc in iocs
+            ],
+            errors=[],
+        )
+        enrichment_results = skipped_summary.model_dump(mode="python")
+        skipped = _append_unique(skipped, "threat_intelligence_enrichment")
+        summaries["threat_intelligence_enrichment"] = skip_reason
+        history.append(
+            _build_record(
+                agent_name="threat_intelligence_enrichment",
+                status="skipped",
+                started_at=started_at,
+                ended_at=started_at,
+                duration_ms=0.0,
+                routing_reason=skip_reason,
+                summary=skip_reason,
+            )
+        )
+
+    try:
+        correlated = correlate_evidence(
+            triage_result=state.get("triage_result"),
+            investigation_result=state.get("investigation_result"),
+            extracted_iocs=state.get("extracted_iocs"),
+            enrichment_results=enrichment_results,
+        )
+    except Exception as exc:
+        message = f"Evidence correlation failed: {type(exc).__name__}"
+        ended_at = datetime.now(timezone.utc)
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        failed = _append_unique(failed, "evidence_correlation")
+        history.append(
+            _build_record(
+                agent_name="evidence_correlation",
+                status="failed",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                routing_reason=routing_reason,
+                summary=None,
+                error=message,
+                attempt=attempt,
+            )
+        )
+        return {
+            "correlated_evidence": [],
+            "enrichment_results": enrichment_results,
+            "current_stage": "evidence_correlation",
+            "errors": _append_error(state, message),
+            "completed_agents": completed,
+            "skipped_agents": skipped,
+            "failed_agents": failed,
+            "pending_agents": _compute_pending(completed, skipped, failed),
+            "execution_history": history,
+            "agent_summaries": summaries,
+        }
+
+    ended_at = datetime.now(timezone.utc)
+    duration_ms = (time.perf_counter() - t0) * 1000.0
+    summary = f"Correlated {len(correlated)} deduplicated evidence item(s)."
+    completed = _append_unique(completed, "evidence_correlation")
+    failed = _remove_value(failed, "evidence_correlation")
+    summaries["evidence_correlation"] = summary
+    history.append(
+        _build_record(
+            agent_name="evidence_correlation",
+            status="completed",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            routing_reason=routing_reason,
+            summary=summary,
+            attempt=attempt,
+        )
+    )
+
+    return {
+        "correlated_evidence": [item.model_dump(mode="python") for item in correlated],
+        "enrichment_results": enrichment_results,
+        "current_stage": "evidence_correlation",
+        "completed_agents": completed,
+        "skipped_agents": skipped,
+        "failed_agents": failed,
+        "pending_agents": _compute_pending(completed, skipped, failed),
+        "execution_history": history,
+        "agent_summaries": summaries,
+    }
+
+
+def risk_assessment_node(state: AnalysisState) -> AnalysisState:
+    """Compute a deterministic, explainable risk score and confidence assessment."""
+    started_at = datetime.now(timezone.utc)
+    t0 = time.perf_counter()
+    routing_reason = _last_routing_reason(state, "risk_assessment")
+    attempt = dict(state.get("retry_counts") or {}).get("risk_assessment", 0) + 1
+    history = list(state.get("execution_history") or [])
+    summaries = dict(state.get("agent_summaries") or {})
+    completed = list(state.get("completed_agents") or [])
+    skipped = list(state.get("skipped_agents") or [])
+    failed = list(state.get("failed_agents") or [])
+
+    try:
+        correlated = [
+            CorrelatedEvidence.model_validate(item)
+            for item in (state.get("correlated_evidence") or [])
+        ]
+        assessment = assess_risk(
+            triage_result=state.get("triage_result"),
+            investigation_result=state.get("investigation_result"),
+            extracted_iocs=state.get("extracted_iocs"),
+            enrichment_results=state.get("enrichment_results"),
+            correlated_evidence=correlated,
+        )
+    except Exception as exc:
+        message = f"Risk assessment failed: {type(exc).__name__}"
+        ended_at = datetime.now(timezone.utc)
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        failed = _append_unique(failed, "risk_assessment")
+        history.append(
+            _build_record(
+                agent_name="risk_assessment",
+                status="failed",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                routing_reason=routing_reason,
+                summary=None,
+                error=message,
+                attempt=attempt,
+            )
+        )
+        return {
+            "risk_assessment": None,
+            "risk_assessment_status": "failed",
+            "current_stage": "risk_assessment",
+            "errors": _append_error(state, message),
+            "completed_agents": completed,
+            "skipped_agents": skipped,
+            "failed_agents": failed,
+            "pending_agents": _compute_pending(completed, skipped, failed),
+            "execution_history": history,
+            "agent_summaries": summaries,
+        }
+
+    ended_at = datetime.now(timezone.utc)
+    duration_ms = (time.perf_counter() - t0) * 1000.0
+    summary = (
+        f"Risk '{assessment.classification}' ({assessment.score}/100); "
+        f"confidence '{assessment.confidence_level}' ({assessment.confidence})."
+    )
+    completed = _append_unique(completed, "risk_assessment")
+    failed = _remove_value(failed, "risk_assessment")
+    summaries["risk_assessment"] = summary
+    history.append(
+        _build_record(
+            agent_name="risk_assessment",
+            status="completed",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            routing_reason=routing_reason,
+            summary=summary,
+            attempt=attempt,
+        )
+    )
+
+    return {
+        "risk_assessment": assessment.model_dump(mode="python"),
+        "risk_assessment_status": "completed",
+        "current_stage": "risk_assessment",
+        "completed_agents": completed,
+        "skipped_agents": skipped,
+        "failed_agents": failed,
+        "pending_agents": _compute_pending(completed, skipped, failed),
+        "execution_history": history,
+        "agent_summaries": summaries,
+    }
+
+
+def plan_response_node(state: AnalysisState) -> AnalysisState:
+    """Generate prioritized defensive recommendations and pending approval records."""
+    started_at = datetime.now(timezone.utc)
+    t0 = time.perf_counter()
+    routing_reason = _last_routing_reason(state, "response_planning")
+    attempt = dict(state.get("retry_counts") or {}).get("response_planning", 0) + 1
+    history = list(state.get("execution_history") or [])
+    summaries = dict(state.get("agent_summaries") or {})
+    completed = list(state.get("completed_agents") or [])
+    skipped = list(state.get("skipped_agents") or [])
+    failed = list(state.get("failed_agents") or [])
+
+    raw_risk = state.get("risk_assessment")
+    if not isinstance(raw_risk, dict):
+        message = "Cannot plan response without a completed risk_assessment."
+        ended_at = datetime.now(timezone.utc)
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        failed = _append_unique(failed, "response_planning")
+        history.append(
+            _build_record(
+                agent_name="response_planning",
+                status="failed",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                routing_reason=routing_reason,
+                summary=None,
+                error=message,
+                attempt=attempt,
+            )
+        )
+        return {
+            "response_recommendations": [],
+            "approval_records": [],
+            "current_stage": "response_planning",
+            "errors": _append_error(state, message),
+            "completed_agents": completed,
+            "skipped_agents": skipped,
+            "failed_agents": failed,
+            "pending_agents": _compute_pending(completed, skipped, failed),
+            "execution_history": history,
+            "agent_summaries": summaries,
+        }
+
+    try:
+        assessment = RiskAssessment.model_validate(raw_risk)
+        correlated = [
+            CorrelatedEvidence.model_validate(item)
+            for item in (state.get("correlated_evidence") or [])
+        ]
+        recommendations, approvals = generate_response_plan(
+            risk_assessment=assessment,
+            correlated_evidence=correlated,
+            triage_result=state.get("triage_result"),
+            investigation_result=state.get("investigation_result"),
+            enrichment_results=state.get("enrichment_results"),
+        )
+    except Exception as exc:
+        message = f"Response planning failed: {type(exc).__name__}"
+        ended_at = datetime.now(timezone.utc)
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        failed = _append_unique(failed, "response_planning")
+        history.append(
+            _build_record(
+                agent_name="response_planning",
+                status="failed",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_ms=duration_ms,
+                routing_reason=routing_reason,
+                summary=None,
+                error=message,
+                attempt=attempt,
+            )
+        )
+        return {
+            "response_recommendations": [],
+            "approval_records": [],
+            "current_stage": "response_planning",
+            "errors": _append_error(state, message),
+            "completed_agents": completed,
+            "skipped_agents": skipped,
+            "failed_agents": failed,
+            "pending_agents": _compute_pending(completed, skipped, failed),
+            "execution_history": history,
+            "agent_summaries": summaries,
+        }
+
+    ended_at = datetime.now(timezone.utc)
+    duration_ms = (time.perf_counter() - t0) * 1000.0
+    summary = (
+        f"Generated {len(recommendations)} defensive recommendation(s) "
+        f"({len(approvals)} requiring human approval; none executed)."
+    )
+    completed = _append_unique(completed, "response_planning")
+    failed = _remove_value(failed, "response_planning")
+    summaries["response_planning"] = summary
+    history.append(
+        _build_record(
+            agent_name="response_planning",
+            status="completed",
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_ms=duration_ms,
+            routing_reason=routing_reason,
+            summary=summary,
+            attempt=attempt,
+        )
+    )
+
+    return {
+        "response_recommendations": [r.model_dump(mode="python") for r in recommendations],
+        "approval_records": [a.model_dump(mode="python") for a in approvals],
+        "current_stage": "response_planning",
+        "completed_agents": completed,
+        "skipped_agents": skipped,
+        "failed_agents": failed,
+        "pending_agents": _compute_pending(completed, skipped, failed),
+        "execution_history": history,
+        "agent_summaries": summaries,
+    }
+
+
 def finalize_node(
     state: AnalysisState,
     *,
@@ -903,6 +1257,11 @@ def finalize_node(
         "findings": list(state.get("findings") or []),
         "extracted_iocs": list(state.get("extracted_iocs") or []),
         "enrichment_results": enrichment_results,
+        "correlated_evidence": list(state.get("correlated_evidence") or []),
+        "risk_assessment": state.get("risk_assessment"),
+        "risk_assessment_status": state.get("risk_assessment_status") or ("completed" if state.get("risk_assessment") else "failed"),
+        "response_recommendations": list(state.get("response_recommendations") or []),
+        "approval_records": list(state.get("approval_records") or []),
         "completed_agents": completed,
         "skipped_agents": skipped,
         "failed_agents": failed,

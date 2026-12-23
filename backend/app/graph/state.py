@@ -23,7 +23,7 @@ class AnalysisState(TypedDict, total=False):
     enrichment_results: dict[str, Any] | None
     enrichment_errors: list[str]
 
-    # Phase 4 orchestration fields
+    # Phase 4 orchestration fields (preserved)
     current_stage: str
     next_node: str | None
     completed_agents: list[str]
@@ -37,3 +37,10 @@ class AnalysisState(TypedDict, total=False):
     max_steps: int
     workflow_status: str
     agent_summaries: dict[str, str]
+
+    # Phase 5 risk assessment & response planning fields
+    correlated_evidence: list[dict[str, Any]]
+    risk_assessment: dict[str, Any] | None
+    risk_assessment_status: str
+    response_recommendations: list[dict[str, Any]]
+    approval_records: list[dict[str, Any]]
