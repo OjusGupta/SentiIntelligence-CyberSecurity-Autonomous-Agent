@@ -99,7 +99,7 @@ def _compute_confidence(
 ) -> tuple[float, ConfidenceLevel, str]:
     """Compute evidence confidence independently from risk score."""
     score = 0.25
-    notes: list[str] = []
+    notes: list[str] = ["base confidence (+0.25)"]
 
     if isinstance(triage_result, dict):
         score += 0.15
@@ -334,8 +334,13 @@ def assess_risk(
         correlated_evidence=evidence_list,
     )
 
+    clamp_note = (
+        f" (raw total {raw_score} clamped to [0, 100])"
+        if raw_score != final_score
+        else ""
+    )
     explanation = (
-        f"Risk assessed as '{classification}' (score {final_score}/100) using "
+        f"Risk assessed as '{classification}' (score {final_score}/100{clamp_note}) using "
         f"deterministic formula v{ASSESSMENT_VERSION} with {len(contributing)} contributing "
         f"factor(s) and {len(mitigating)} mitigating factor(s). "
         f"Evidence confidence is '{confidence_level}' ({confidence}), evaluated separately "

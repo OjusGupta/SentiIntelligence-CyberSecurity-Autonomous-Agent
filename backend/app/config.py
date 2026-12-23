@@ -24,6 +24,15 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
 
+    # CORS configuration (explicit origins only; no wildcard with credentials)
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
+        description="Allowed browser origins for CORS requests.",
+    )
+
     # Threat intelligence settings (external enrichment disabled by default)
     virustotal_api_key: SecretStr | None = Field(
         default=None,

@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+@theme {
+  /* Three-level depth system */
+  --color-canvas: #05080f;
+  --color-panel: #0b111c;
+  --color-raised: #111a29;
+
+  /* Backward-compatible aliases for untouched pages */
+  --color-navy: #080d16;
+  --color-surface: #0b111c;
+  --color-surface-raised: #111a29;
+  --color-surface-hover: #162235;
+  --color-line: rgba(230, 237, 247, 0.09);
+  --color-line-subtle: rgba(230, 237, 247, 0.055);
+
+  /* Text */
+  --color-ink: #e6edf7;
+  --color-ink-muted: #8796ad;
+  --color-ink-dim: #73839c;
+
+  /* Accent (calm luminous cyan + restrained violet) */
+  --color-accent: #4fd8f5;
+  --color-holo-blue: #4fd8f5;
+  --color-ice: #9be6f7;
+  --color-violet: #8b7cf6;
+  --color-purple: #8b7cf6;
+
+  /* Semantic only — risk & operational status */
+  --color-critical: #ff5470;
+  --color-high: #f58a42;
+  --color-medium: #f5b14c;
+  --color-low: #2bd999;
+
+  /* Local bundled typography */
+  --font-display: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #05080f;
+  color: #e6edf7;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Very faint procedural film grain over background */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* Level 2: Panel surface with crisp 1px top highlight and soft depth */
+.sx-panel {
+  background-color: #0b111c;
+  border: 1px solid rgba(230, 237, 247, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(230, 237, 247, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+/* Level 3: Raised surface */
+.sx-raised {
+  background-color: #111a29;
+  border: 1px solid rgba(230, 237, 247, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(230, 237, 247, 0.08),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* Backward-compat alias for pages not yet redesigned */
+.holo-panel {
+  background-color: #0b111c;
+  border: 1px solid rgba(230, 237, 247, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(230, 237, 247, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Single ambient light source cast subtly onto hero stage */
+.sx-stage-light {
+  background: radial-gradient(
+    ellipse 58% 58% at 50% 48%,
+    rgba(79, 216, 245, 0.11) 0%,
+    rgba(139, 124, 246, 0.045) 38%,
+    transparent 72%
+  );
+}
+
+/* Clean keyboard focus ring everywhere */
+:focus-visible {
+  outline: 2px solid #4fd8f5;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Quiet scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #05080f;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(135, 150, 173, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(79, 216, 245, 0.4);
+}

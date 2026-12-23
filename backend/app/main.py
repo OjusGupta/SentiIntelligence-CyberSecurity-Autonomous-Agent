@@ -1,6 +1,7 @@
 """FastAPI application entrypoint for SentinelX."""
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes.alerts import router as alerts_router
@@ -19,6 +20,14 @@ def create_app() -> FastAPI:
             "incident response platform backend."
         ),
         version=settings.app_version,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
     @application.exception_handler(Exception)

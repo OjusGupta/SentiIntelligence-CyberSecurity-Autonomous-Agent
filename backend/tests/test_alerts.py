@@ -201,3 +201,17 @@ def test_swagger_docs_accessible() -> None:
     paths = openapi_response.json()["paths"]
     assert "/health" in paths
     assert "/api/v1/alerts/analyze" in paths
+
+
+def test_cors_allows_configured_frontend_origin() -> None:
+    response = client.options(
+        "/api/v1/alerts/analyze",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert "access-control-allow-credentials" not in response.headers
